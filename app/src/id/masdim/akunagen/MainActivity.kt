@@ -31,6 +31,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -65,9 +66,11 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -76,11 +79,18 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Muse Agent v0.12.0 — dashboard profesional, avatar per agen,
- * status lokal tiap agen, halaman Tentang/Privasi/Bantuan/Catatan
- * rilis, mode Terang/Gelap/Ikuti sistem, dan pop up profesional.
- * Versi repo publik: avatar bawaan generik yang digambar lokal;
- * tidak ada gambar avatar pribadi yang dibundel.
+ * Muse Agent v0.14.0 — dashboard minimalis: grup Keamanan,
+ * Pengamatan & uji, dan Aplikasi & data tersembunyi di halaman
+ * Pengaturan tersendiri dari satu baris ringkas Pengaturan;
+ * perbaikan unggah gambar galeri, pilihan gambar bawaan 3D
+ * bernama lucu dengan pemilih simetris, status lokal tiap agen,
+ * halaman Tentang/Privasi/Bantuan/Catatan rilis, mode
+ * Terang/Gelap/Ikuti sistem, dan pop up profesional.
+ *
+ * Versi repo publik: avatar bawaan generik — enam gambar 3D
+ * bernama lucu dibundel sebagai aset, enam pilihan generik lain
+ * digambar lokal; tanpa avatar pribadi siapa pun dan tanpa
+ * pencocokan otomatis berdasarkan nama akun.
  *
  * Aplikasi pribadi tidak resmi. Hanya membuka muse.ai dalam profil
  * WebView terpisah per akun (API multi-profil AndroidX WebKit).
@@ -90,9 +100,36 @@ import java.util.UUID
  * broadcast, pengiriman otomatis, polling, rotasi akun, pemalsuan
  * user-agent/timezone/bahasa, aksesibilitas, overlay, JavaScript bridge,
  * penyuntikan skrip, pembacaan isi chat/kredensial, analitik, dan
- * pembaruan otomatis. Metadata lokal hanya label, UUID profil, waktu dan jumlah
- * dibuka, status lokal, pilihan tampilan, dan avatar lokal; sesi login hanya hidup di profil WebView masing-masing.
+ * pembaruan otomatis. Metadata lokal hanya label, UUID profil, dan waktu
+ * terakhir dibuka; sesi login hanya hidup di profil WebView masing-masing.
  */
+// Ukuran sampel decode avatar: pangkat dua terkecil supaya sisi
+// terpanjang hasil decode tidak lebih dari sekitar 2x maxDim,
+// tanpa memperkecil gambar kecil. Fungsi murni, bisa diuji di JVM.
+internal fun avatarSampleSize(width: Int, height: Int, maxDim: Int = 512): Int {
+    if (width <= 0 || height <= 0) return 1
+    var sample = 1
+    while (maxOf(width, height) / (sample * 2) >= maxDim) sample *= 2
+    return sample
+}
+
+// Baca seluruh aliran sekali saja dengan batas ukuran, supaya
+// provider galeri tidak perlu dibuka berulang kali (sebagian
+// provider hanya mengizinkan satu kali baca per URI pilihan).
+internal fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    var total = 0
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) throw IllegalArgumentException("gambar terlalu besar")
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
+
 class MainActivity : Activity() {
 
     private data class Account(val label: String, val profileUuid: String, var lastOpened: Long, var avatar: String? = null, var openCountToday: Int = 0, var openCountDate: String = "", var everEnteredMuse: Boolean = false)
@@ -122,6 +159,10 @@ class MainActivity : Activity() {
     private var pendingAvatarAccountUuid: String? = null
     private var infoPageOpen = false
     private var infoReturnAccount: Account? = null
+    // Grup pengaturan tidak lagi terbuka di dashboard;
+    // semuanya hidup di halaman Pengaturan tersendiri.
+    private var settingsOpen = false
+    private var infoReturnToSettings = false
     private var releaseNotesChecked = false
 
     // Diagnostik login: hanya nama host dan kode error, TANPA jalur URL,
@@ -225,7 +266,7 @@ class MainActivity : Activity() {
         return AlertDialog.Builder(ContextThemeWrapper(this, theme))
     }
 
-    // Pop up profesional (Tahap 9): semua dialog aplikasi memakai
+    // Pop up profesional: semua dialog aplikasi memakai
     // kartu membulat senada tema abu-abu muda redup / gelap pilihan,
     // lebar proporsional, judul dan isi mengikuti palet, tombol utama
     // terisi tinta dan tombol pendamping lembut. Bukan lagi dialog
@@ -359,7 +400,15 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         applyWindowTheme()
-        if (lockEnabled() && keyguardSecure()) {
+        if (pendingAvatarFresh()) {
+            // Kembali dari pemilih gambar galeri (mungkin proses
+            // sempat dibuat ulang Android): jangan kunci ulang dan
+            // jangan luncurkan buka kunci, hasil pemilih harus
+            // sampai ke onActivityResult lebih dulu. Pengguna tadi
+            // sudah membuka kunci sebelum memilih gambar.
+            unlocked = true
+            showAccountList()
+        } else if (lockEnabled() && keyguardSecure()) {
             showLocked()
             requestUnlock()
         } else {
@@ -389,7 +438,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
-        if (unlocked && lockEnabled() && keyguardSecure() && pausedAt > 0 &&
+        if (unlocked && !pendingAvatarFresh() && lockEnabled() && keyguardSecure() && pausedAt > 0 &&
             System.currentTimeMillis() - pausedAt > RELOCK_AFTER_MS
         ) {
             unlocked = false
@@ -407,11 +456,20 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (infoPageOpen) {
             val back = infoReturnAccount
+            val toSettings = infoReturnToSettings
             infoPageOpen = false
             infoReturnAccount = null
-            if (back != null && accounts.any { it.profileUuid == back.profileUuid }) {
-                openAccount(back)
-            } else showAccountList()
+            infoReturnToSettings = false
+            when {
+                back != null && accounts.any { it.profileUuid == back.profileUuid } ->
+                    openAccount(back)
+                toSettings -> showSettings()
+                else -> showAccountList()
+            }
+            return
+        }
+        if (settingsOpen) {
+            showAccountList()
             return
         }
         val wv = webView
@@ -554,6 +612,8 @@ class MainActivity : Activity() {
 
     private fun showAccountList() {
         infoPageOpen = false
+        settingsOpen = false
+        infoReturnToSettings = false
         maybeShowReleaseNotes()
         currentAccount = null
         webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -573,6 +633,7 @@ class MainActivity : Activity() {
                     "antar-akun bisa tercampur. Coba perbarui Android System WebView " +
                     "dari Play Store, lalu buka lagi aplikasi ini."
             ))
+            layout.addView(settingsButton())
             layout.addView(footerNote())
             setRoot(scroll(layout))
             return
@@ -581,22 +642,14 @@ class MainActivity : Activity() {
         if (accounts.isEmpty()) {
             layout.addView(Spacer(dp(16)))
             layout.addView(infoCard(
-                "Belum ada akun. Tambahkan akun agen sekunder satu per satu. " +
+                "Belum ada akun. Tambahkan akun agen sekunder satu per satu " +
+                    "(misalnya Agen Riset, Agen Sekolah), BUKAN akun utama. " +
                     "Akun utama tetap di aplikasi resmi."
             ))
             layout.addView(primaryButton("+  Tambah akun") { askAddAccount() })
         } else {
             layout.addView(Spacer(dp(18)))
             layout.addView(summaryCard())
-
-            // Pengingat lembut kunci aplikasi (Tahap 6): kartu tenang
-            // yang bisa ditunda 3 hari, tidak memaksa.
-            if (!lockEnabled() && keyguardSecure() &&
-                System.currentTimeMillis() >
-                prefs.getLong("lock_reminder_snooze_until", 0L)
-            ) {
-                layout.addView(lockReminderCard())
-            }
 
             layout.addView(sectionTitle("Akun agen"))
             val accountsCard = cardLayout()
@@ -608,17 +661,87 @@ class MainActivity : Activity() {
             layout.addView(softButton("+  Tambah akun") { askAddAccount() })
         }
 
-        addSettingsGroups(layout)
+        // Dashboard berhenti di sini. Keamanan,
+        // Pengamatan & uji, dan Aplikasi & data (termasuk hasil uji
+        // dan diagnostik) tersembunyi di halaman Pengaturan.
+        layout.addView(settingsButton())
+        layout.addView(footerNote())
+        setRoot(scroll(layout))
+    }
 
+    // Satu baris ringkas di kaki dashboard: pintu ke semua
+    // pengaturan yang dulu terbuka panjang di bawah daftar akun.
+    private fun settingsButton(): View =
+        softButton("⚙  Pengaturan") { showSettings() }
+
+    // Halaman Pengaturan tersendiri: isi dan urutan grup
+    // sama persis seperti dulu di dashboard, tidak ada fungsi yang
+    // hilang. Kunci aplikasi tetap paling atas di grup Keamanan,
+    // dan penanda Kunci menyala/mati tetap di kepala dashboard.
+    private fun showSettings() {
+        settingsOpen = true
+        infoPageOpen = false
+        infoReturnToSettings = false
+        currentAccount = null
+        webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val pal = palette()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pal.bg)
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(12), 0)
+            setBackgroundColor(pal.card)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+            )
+        }
+        bar.addView(iconButton("←", "Kembali ke dashboard") { showAccountList() })
+        bar.addView(TextView(this).apply {
+            text = "Pengaturan"
+            textSize = 18f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.text)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        })
+        bar.addView(pill("v" + appVersion(), pal.surfaceMuted, pal.secondary))
+        layout.addView(bar)
+        layout.addView(View(this).apply {
+            setBackgroundColor(pal.border)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            )
+        })
+        val content = column(padding = 20).apply {
+            setPadding(dp(20), dp(2), dp(20), dp(28))
+        }
+        addSettingsGroups(content)
         if (!keyguardSecure()) {
-            layout.addView(infoCard(
+            content.addView(infoCard(
                 "Layar kunci HP belum memakai PIN/pola/biometrik, jadi kunci " +
                     "aplikasi tidak bisa bekerja. Atur kunci layar di pengaturan HP."
             ))
         }
+        content.addView(footerNote())
+        layout.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(content)
+        })
+        setRoot(layout)
+    }
 
-        layout.addView(footerNote())
-        setRoot(scroll(layout))
+    // Muat ulang layar yang sedang terbuka: dialog dari halaman
+    // Pengaturan kembali ke Pengaturan, bukan terlempar ke dashboard.
+    private fun refreshCurrentScreen() {
+        if (settingsOpen) showSettings() else showAccountList()
     }
 
     // Kepala dashboard: maskot dalam tile krem membulat, judul dan
@@ -681,7 +804,7 @@ class MainActivity : Activity() {
     }
 
     // Kartu ringkasan hari ini: satu-satunya bidang gelap di dashboard,
-    // jadi mata langsung tahu keadaan semua akun. Indikator segmen per
+    // jadi mata langsung tahu keadaan akun. Indikator segmen per
     // akun dan satu tombol tindakan berikutnya di dalamnya. Murni
     // penanda lokal; aplikasi tidak membuka akun sendiri.
     private fun summaryCard(): View {
@@ -825,6 +948,8 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     // Pengaturan terkelompok menurut maksudnya, bukan satu daftar
     // panjang: keamanan, pengamatan dan uji, aplikasi dan data.
+    // Grup ini hanya tampil di halaman Pengaturan,
+    // tidak lagi terbuka di dashboard.
     private fun addSettingsGroups(layout: LinearLayout) {
         val pal = palette()
 
@@ -1030,7 +1155,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         dialogBuilder().setTitle("Mode tampilan")
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 prefs.edit().putString("theme_mode", values[which]).apply()
-                dialog.dismiss(); applyWindowTheme(); showAccountList()
+                dialog.dismiss(); applyWindowTheme(); refreshCurrentScreen()
             }
             .setNegativeButton("Batal", null).showStyled()
     }
@@ -1053,11 +1178,11 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             .setPositiveButton(if (start <= 0L) "Mulai" else "Tandai hari ini") { _, _ ->
                 if (start <= 0L) {
                     prefs.edit().putLong("observation_start", System.currentTimeMillis()).apply()
-                    toast("Masa pengamatan dimulai."); showAccountList()
+                    toast("Masa pengamatan dimulai."); refreshCurrentScreen()
                 } else confirmMarkObservation()
             }
             .setNeutralButton(if (start <= 0L) null else "Ulangi hitungan") { _, _ ->
-                prefs.edit().putLong("observation_start", System.currentTimeMillis()).apply(); showAccountList()
+                prefs.edit().putLong("observation_start", System.currentTimeMillis()).apply(); refreshCurrentScreen()
             }
             .setNegativeButton("Tutup", null).showStyled()
     }
@@ -1144,7 +1269,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             setTextColor(pal.text)
         })
         texts.addView(TextView(this).apply {
-            text = "Enam sesi agen ada di aplikasi ini. Menyalakan kunci " +
+            text = "Sesi agen ada di aplikasi ini. Menyalakan kunci " +
                 "melindunginya dengan PIN/pola/biometrik layar kunci HP " +
                 "bila HP berpindah tangan. Tidak wajib sekarang."
             textSize = 13f
@@ -1229,7 +1354,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
                     if (markObservationChecked()) {
                         toast("Hari ini ditandai sudah diperiksa.")
                     }
-                    showAccountList()
+                    refreshCurrentScreen()
                 }
             }
             .setNegativeButton(if (alreadyToday) null else "Batal", null)
@@ -1394,14 +1519,14 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
                     editor.putBoolean("uji_manual_$key", checked[i])
                 }
                 editor.apply()
-                showAccountList()
+                refreshCurrentScreen()
                 showGraduation()
             }
             .setNegativeButton("Batal", null)
             .showStyled()
     }
 
-    // Panel periksa kesiapan (Tahap 5): ringkasan keadaan lokal untuk
+    // Panel periksa kesiapan: ringkasan keadaan lokal untuk
     // masa pengamatan dan laporan. Tanpa nama akun, tanpa
     // host, tanpa isi chat; hanya hitungan dan status perangkat.
     private fun showReadiness() {
@@ -1595,34 +1720,47 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         layoutParams = LinearLayout.LayoutParams(size, size)
     }
 
-    // Avatar per agen (Tahap 8): gambar bawaan digambar lokal oleh
+    // Avatar per agen: gambar bawaan digambar lokal oleh
     // aplikasi atau gambar galeri yang diperkecil dan disimpan hanya
     // di penyimpanan internal. Tidak diunggah, tidak ikut cadangan
     // daftar akun, dan tidak mengubah foto profil akun Muse.
     private data class DefaultAvatar(val key: String, val name: String, val bg: Int, val body: Int, val accent: Int, val kind: String)
     private val defaultAvatars = listOf(
-        // Dua belas pilihan generik yang digambar lokal oleh
-        // aplikasi. Repo publik tidak membundel gambar avatar
-        // pribadi siapa pun; pengguna memilih sendiri per akun
-        // atau memakai gambar dari galeri HP-nya.
+        // Enam pertama pilihan generik yang digambar lokal oleh
+        // aplikasi; enam berikutnya gambar 3D bernama lucu yang
+        // dibundel sebagai aset avatar_<kunci>.png. Repo publik
+        // tidak membundel avatar pribadi siapa pun; pengguna
+        // memilih sendiri per akun atau dari galeri.
         DefaultAvatar("drop", "Tetes air", Color.rgb(214,242,246), Color.rgb(64,178,199), Color.rgb(24,105,128), "drop"),
         DefaultAvatar("book", "Buku", Color.rgb(237,228,246), Color.rgb(124,82,155), Color.rgb(78,48,105), "book"),
         DefaultAvatar("star", "Bintang", Color.rgb(228,234,242), Color.rgb(245,145,55), Color.rgb(70,92,120), "star"),
         DefaultAvatar("fox", "Rubah", Color.rgb(250,231,218), Color.rgb(232,124,58), Color.rgb(150,72,32), "fox"),
         DefaultAvatar("bear", "Beruang", Color.rgb(252,240,205), Color.rgb(242,183,64), Color.rgb(196,48,42), "bear"),
         DefaultAvatar("compass", "Kompas", Color.rgb(224,234,243), Color.rgb(96,128,158), Color.rgb(28,140,140), "compass"),
-        DefaultAvatar("mascot", "Maskot krem", Color.rgb(255,244,239), Color.rgb(216,190,160), Color.rgb(122,92,64), "mascot"),
-        DefaultAvatar("chat", "Gelembung chat", Color.rgb(226,238,226), Color.rgb(116,171,122), Color.rgb(64,112,70), "chat"),
-        DefaultAvatar("moon", "Bulan tenang", Color.rgb(232,228,244), Color.rgb(150,140,196), Color.rgb(90,80,138), "moon"),
-        DefaultAvatar("leaf", "Daun segar", Color.rgb(224,240,220), Color.rgb(124,184,116), Color.rgb(66,116,60), "leaf"),
-        DefaultAvatar("rocket", "Roket kecil", Color.rgb(246,226,220), Color.rgb(216,116,104), Color.rgb(138,64,54), "rocket"),
-        DefaultAvatar("owl", "Burung hantu", Color.rgb(238,230,218), Color.rgb(168,140,104), Color.rgb(102,80,54), "owl")
+        DefaultAvatar("mascot", "Mochi", Color.rgb(255,244,239), Color.rgb(216,190,160), Color.rgb(122,92,64), "mascot"),
+        DefaultAvatar("chat", "Boba", Color.rgb(226,238,226), Color.rgb(116,171,122), Color.rgb(64,112,70), "chat"),
+        DefaultAvatar("moon", "Bobo", Color.rgb(232,228,244), Color.rgb(150,140,196), Color.rgb(90,80,138), "moon"),
+        DefaultAvatar("leaf", "Pucuk", Color.rgb(224,240,220), Color.rgb(124,184,116), Color.rgb(66,116,60), "leaf"),
+        DefaultAvatar("rocket", "Wus", Color.rgb(246,226,220), Color.rgb(216,116,104), Color.rgb(138,64,54), "rocket"),
+        DefaultAvatar("owl", "Kicau", Color.rgb(238,230,218), Color.rgb(168,140,104), Color.rgb(102,80,54), "owl")
     )
 
-    // Bitmap avatar bawaan: semua pilihan generik digambar lokal
-    // oleh aplikasi, tanpa berkas gambar pribadi yang dibundel.
-    private fun defaultAvatarBitmap(a: DefaultAvatar, size: Int): Bitmap =
-        drawDefaultAvatar(a, size)
+    // Bitmap avatar bawaan: enam pilihan bernama lucu (Mochi,
+    // Boba, Bobo, Pucuk, Wus, Kicau) memakai gambar 3D yang
+    // dibundel sebagai drawable avatar_<kunci>; enam pilihan
+    // generik lain digambar lokal. Bila
+    // drawable tidak ditemukan, kembali ke gambar lokal supaya
+    // tidak pernah kosong.
+    private fun defaultAvatarBitmap(a: DefaultAvatar, size: Int): Bitmap {
+        val id = resources.getIdentifier("avatar_" + a.key, "drawable", packageName)
+        if (id != 0) {
+            try {
+                val bmp = BitmapFactory.decodeResource(resources, id)
+                if (bmp != null) return bmp
+            } catch (e: Exception) { }
+        }
+        return drawDefaultAvatar(a, size)
+    }
 
     private fun effectiveAvatar(account: Account): String? = when {
         account.avatar == "none" -> null
@@ -1707,15 +1845,28 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val pal = palette()
         val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
         content.addView(TextView(this).apply {
-            text="Pilih salah satu dari 12 gambar bawaan generik, atau ambil dari galeri bila mau; gambar hanya tersimpan lokal di HP ini, tidak diunggah dan tidak ikut cadangan daftar akun."
+            text="Dua belas pilihan bawaan generik, enam di antaranya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Pilih gambar lain atau ambil dari galeri bila mau; gambar hanya tersimpan lokal di HP ini, tidak diunggah dan tidak ikut cadangan daftar akun."
             textSize=13f; setTextColor(pal.secondary); setLineSpacing(0f,1.25f); setPadding(0,0,0,dp(12))
         })
-        val grid = GridLayout(this).apply { columnCount=4 }
+        // Grid simetris: empat kolom berbobot sama dan
+        // memenuhi lebar kartu, jadi jarak antar pilihan rata kiri
+        // kanan tanpa ruang kosong timpang di kanan.
+        val grid = GridLayout(this).apply {
+            columnCount=4
+            layoutParams=LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
         val dialogRef = arrayOfNulls<AlertDialog>(1)
-        for (a in defaultAvatars) {
+        for ((index, a) in defaultAvatars.withIndex()) {
             val cell = LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4),dp(6),dp(4),dp(6)); isClickable=true; isFocusable=true; foreground=ripple()
+                setPadding(dp(2),dp(6),dp(2),dp(6)); isClickable=true; isFocusable=true; foreground=ripple()
+                layoutParams=GridLayout.LayoutParams(
+                    GridLayout.spec(index / 4),
+                    GridLayout.spec(index % 4, 1f)
+                ).apply { width=0 }
                 setOnClickListener {
                     account.avatar = "default:${a.key}"; saveAccounts(); dialogRef[0]?.dismiss()
                     toast("Avatar ${account.label} diganti: ${a.name}."); showAccountList()
@@ -1724,9 +1875,9 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             cell.addView(ImageView(this).apply {
                 setImageBitmap(defaultAvatarBitmap(a,160)); scaleType=ImageView.ScaleType.CENTER_CROP; clipToOutline=true
                 outlineProvider=object:android.view.ViewOutlineProvider(){override fun getOutline(v:View,o:android.graphics.Outline){o.setOval(0,0,v.width,v.height)}}
-                layoutParams=LinearLayout.LayoutParams(dp(56),dp(56)); contentDescription=a.name
+                layoutParams=LinearLayout.LayoutParams(dp(60),dp(60)); contentDescription=a.name
             })
-            cell.addView(TextView(this).apply { text=a.name; textSize=10.5f; gravity=Gravity.CENTER; setTextColor(pal.secondary); maxLines=2; setPadding(0,dp(4),0,0) })
+            cell.addView(TextView(this).apply { text=a.name; textSize=11f; gravity=Gravity.CENTER; setTextColor(pal.secondary); maxLines=1; includeFontPadding=false; setPadding(0,dp(5),0,0) })
             grid.addView(cell)
         }
         content.addView(grid)
@@ -1738,14 +1889,64 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         dialogRef[0]=dialog; dialog.setOnShowListener { styleDialog(dialog) }; dialog.show()
     }
 
+    // Target avatar disimpan persisten, bukan hanya di memori:
+    // bila Android membuat ulang proses saat pemilih galeri terbuka,
+    // hasil pilihan tetap tahu akun mana yang diganti gambarnya.
+    // Sebelumnya target hilang dan pilihan gagal diam-diam.
+    private fun pendingAvatarFresh(): Boolean {
+        val uuid = pendingAvatarAccountUuid
+            ?: prefs.getString("pending_avatar_uuid", null)
+        if (uuid.isNullOrBlank()) return false
+        val at = prefs.getLong("pending_avatar_at", 0L)
+        return at > 0L && System.currentTimeMillis() - at < 10L * 60 * 1000
+    }
+
+    private fun clearPendingAvatar() {
+        pendingAvatarAccountUuid = null
+        prefs.edit().remove("pending_avatar_uuid")
+            .remove("pending_avatar_at").apply()
+    }
+
     private fun startAvatarPicker(account: Account) {
         pendingAvatarAccountUuid = account.profileUuid
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type="image/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        prefs.edit()
+            .putString("pending_avatar_uuid", account.profileUuid)
+            .putLong("pending_avatar_at", System.currentTimeMillis())
+            .apply()
+        // Pemilih foto sistem (Android 13+) membuka galeri sungguhan
+        // tanpa izin apa pun. ACTION_OPEN_DOCUMENT sebelumnya membuka
+        // aplikasi Files, tempat foto galeri/unduhan sering tidak
+        // terlihat. Cadangan untuk Android lama: ACTION_GET_CONTENT,
+        // lalu ACTION_OPEN_DOCUMENT. Semua pemilih sistem, tanpa
+        // izin penyimpanan/galeri baru.
+        val intents = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            intents.add(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+            })
         }
-        try { startActivityForResult(intent, REQ_AVATAR_IMAGE) }
-        catch (e: Exception) { pendingAvatarAccountUuid=null; toast("Pemilih gambar tidak tersedia.") }
+        intents.add(Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_MIME_TYPES,
+                arrayOf("image/png", "image/jpeg", "image/webp", "image/gif"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+        intents.add(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+        for (intent in intents) {
+            try {
+                startActivityForResult(intent, REQ_AVATAR_IMAGE)
+                return
+            } catch (e: Exception) {
+                // Coba pemilih berikutnya.
+            }
+        }
+        clearPendingAvatar()
+        toast("Pemilih gambar tidak tersedia di HP ini.")
     }
 
     private fun removeAvatar(account: Account) {
@@ -1755,37 +1956,80 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     private fun saveCustomAvatar(account: Account, source: Uri) {
         try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds=true }
-            contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it,null,bounds) }
-                ?: throw Exception("gambar tidak bisa dibuka")
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw Exception("berkas bukan gambar")
-            var sample=1
-            while (bounds.outWidth/sample > 512 || bounds.outHeight/sample > 512) sample*=2
-            val opts=BitmapFactory.Options().apply { inSampleSize=sample }
-            var bmp = contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it,null,opts) }
-                ?: throw Exception("gambar tidak bisa dibaca")
-            // Orientasi EXIF bila ada, supaya foto potret tidak miring.
+            // Berkas dibaca SEKALI jadi byte di memori (batas 32 MB),
+            // lalu batas ukuran, decode, dan EXIF semuanya dari byte
+            // yang sama. Sebelumnya URI dibuka tiga kali; sebagian
+            // provider galeri/foto awan hanya mengizinkan satu kali
+            // baca, sehingga pembacaan kedua gagal dan gambar
+            // ditolak padahal berkasnya sah.
+            val bytes = contentResolver.openInputStream(source)?.use {
+                readBoundedBytes(it, 32 * 1024 * 1024)
+            } ?: throw Exception("gambar tidak bisa dibuka")
+            if (bytes.isEmpty()) throw Exception("berkas gambar kosong")
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeStream(ByteArrayInputStream(bytes), null, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                throw Exception("berkas bukan gambar PNG/JPG yang terbaca")
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = avatarSampleSize(bounds.outWidth, bounds.outHeight)
+            }
+            var bmp = BitmapFactory.decodeStream(ByteArrayInputStream(bytes), null, opts)
+                ?: throw Exception("gambar tidak bisa dibaca, coba PNG atau JPG lain")
+            // Orientasi EXIF bila ada, supaya foto potret tidak miring
+            // dan foto cermin tidak terbalik.
             try {
-                val exif = contentResolver.openInputStream(source)?.use { android.media.ExifInterface(it) }
-                val orientation = exif?.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
-                val degrees = when(orientation){ android.media.ExifInterface.ORIENTATION_ROTATE_90->90f; android.media.ExifInterface.ORIENTATION_ROTATE_180->180f; android.media.ExifInterface.ORIENTATION_ROTATE_270->270f; else->0f }
-                if (degrees != 0f) {
-                    val matrix=Matrix().apply{postRotate(degrees)}
-                    bmp=Bitmap.createBitmap(bmp,0,0,bmp.width,bmp.height,matrix,true)
+                val exif = android.media.ExifInterface(ByteArrayInputStream(bytes))
+                val orientation = exif.getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL)
+                val matrix = Matrix()
+                when (orientation) {
+                    android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                        matrix.postScale(-1f, 1f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 ->
+                        matrix.postRotate(180f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                        matrix.postRotate(180f); matrix.postScale(-1f, 1f)
+                    }
+                    android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                        matrix.postRotate(270f); matrix.postScale(-1f, 1f)
+                    }
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 ->
+                        matrix.postRotate(90f)
+                    android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                        matrix.postRotate(90f); matrix.postScale(-1f, 1f)
+                    }
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 ->
+                        matrix.postRotate(270f)
+                }
+                if (!matrix.isIdentity) {
+                    bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
                 }
             } catch (e: Exception) { }
-            val side=minOf(bmp.width,bmp.height)
-            val cropped=Bitmap.createBitmap(bmp,(bmp.width-side)/2,(bmp.height-side)/2,side,side)
-            val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
-            val dir=File(filesDir,"avatars"); if(!dir.exists()) dir.mkdirs()
-            FileOutputStream(avatarFile(account)).use { scaled.compress(Bitmap.CompressFormat.PNG,100,it) }
-            account.avatar="custom"; saveAccounts()
+            val side = minOf(bmp.width, bmp.height)
+            val cropped = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            val scaled = Bitmap.createScaledBitmap(cropped, 256, 256, true)
+            val dir = File(filesDir, "avatars"); if (!dir.exists()) dir.mkdirs()
+            // Tulis ke berkas sementara dulu, ganti yang lama hanya
+            // bila penulisan terbukti utuh.
+            val tmp = File(dir, account.profileUuid + ".tmp.png")
+            val written = FileOutputStream(tmp).use {
+                scaled.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            if (!written || tmp.length() <= 0L) {
+                tmp.delete()
+                throw Exception("gambar gagal disimpan")
+            }
+            val target = avatarFile(account)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true); tmp.delete()
+            }
+            account.avatar = "custom"; saveAccounts()
             toast("Avatar ${account.label} tersimpan lokal."); showAccountList()
         } catch (e: Exception) {
             toast("Gambar tidak bisa dipakai (${e.message}). Avatar tidak diubah.")
         }
     }
-
 
     // Baris akun dalam satu kartu terkelompok: avatar pastel lembut
     // berbeda per akun, titik status, chip status, ketuk langsung
@@ -1917,8 +2161,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             Color.rgb(240, 220, 156), Color.rgb(178, 204, 232),
             Color.rgb(216, 208, 192), Color.rgb(222, 196, 222)
         )
-        // Warna tetap per nama lewat hash nama yang stabil, supaya
-        // tiap akun mudah dikenali sekilas.
+        // Warna inisial memakai hash nama yang stabil.
         val idx = kotlin.math.abs(
             label.lowercase(Locale.ROOT).hashCode()
         ) % lightBg.size
@@ -2254,7 +2497,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             }
             val added = addedAccounts.size
             saveAccounts()
-            showAccountList()
+            refreshCurrentScreen()
             toast(
                 "Cadangan dipulihkan: $added akun ditambah, $skipped dilewati. " +
                     "Akun baru login sendiri dari awal."
@@ -2274,6 +2517,8 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             return
         }
         currentAccount = account
+        settingsOpen = false
+        infoReturnToSettings = false
         diag("buka akun: " + account.label)
         val today = todayKey()
         if (account.openCountDate != today) { account.openCountDate=today; account.openCountToday=0 }
@@ -2317,7 +2562,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val menuButton = iconButton("⋮", "Menu") {}
         menuButton.setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
-                // Pindah akun langsung (Tahap 6): memeriksa semua akun
+                // Pindah akun langsung: memeriksa akun
                 // tidak perlu kembali ke daftar setiap kali. Berpindah
                 // tetap menghancurkan WebView akun ini dan membuka
                 // profil akun tujuan, sesi tidak dicampur.
@@ -2916,11 +3161,25 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
                 callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
             }
             REQ_AVATAR_IMAGE -> {
-                val uuid = pendingAvatarAccountUuid; pendingAvatarAccountUuid = null
+                val uuid = pendingAvatarAccountUuid
+                    ?: prefs.getString("pending_avatar_uuid", null)
+                clearPendingAvatar()
+                pausedAt = System.currentTimeMillis()
                 val target = accounts.firstOrNull { it.profileUuid == uuid }
-                val source = data?.data
-                if (resultCode == RESULT_OK && target != null && source != null) saveCustomAvatar(target, source)
-                else if (target != null) toast("Pemilihan gambar dibatalkan.")
+                // Sebagian pemilih mengembalikan URI lewat clipData,
+                // bukan data; keduanya diterima.
+                val source = data?.data ?: data?.clipData?.let { clip ->
+                    if (clip.itemCount > 0) clip.getItemAt(0).uri else null
+                }
+                when {
+                    resultCode != RESULT_OK ->
+                        toast("Pemilihan gambar dibatalkan.")
+                    target == null ->
+                        toast("Akun tujuan tidak ditemukan, avatar tidak diubah.")
+                    source == null ->
+                        toast("Pemilih tidak mengembalikan gambar, avatar tidak diubah.")
+                    else -> saveCustomAvatar(target, source)
+                }
             }
             REQ_EXPORT_ACCOUNTS -> {
                 val target = data?.data
@@ -3090,6 +3349,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
     private fun infoPage(title: String, build: (LinearLayout) -> Unit) {
         infoPageOpen = true
         if (currentAccount != null) infoReturnAccount = currentAccount
+        if (settingsOpen) infoReturnToSettings = true
         val pal = palette()
         val layout = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
         val bar = LinearLayout(this).apply {
@@ -3151,18 +3411,20 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         infoHeading(c,"Kenapa login memakai kode?")
         infoBody(c,"Login mengikuti halaman resmi muse.ai. Aplikasi tidak membaca atau menyimpan kode dan kata sandi. Login Google tidak diakali; bila ditolak WebView, gunakan cara login resmi yang tersedia.")
         infoHeading(c,"Bagaimana mengganti gambar agen?")
-        infoBody(c,"Buka menu titik tiga pada baris akun lalu Ganti gambar: ada 12 pilihan bawaan generik dan galeri HP. Hapus gambar mengembalikan inisial pastel. Gambar hanya tersimpan lokal dan tidak mengubah foto profil akun Muse.")
+        infoBody(c,"Ada 12 pilihan bawaan generik, enam di antaranya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Untuk mengganti, buka menu titik tiga pada baris akun lalu Ganti gambar: ada pilihan bawaan dan galeri HP. Hapus gambar mengembalikan inisial pastel. Gambar hanya tersimpan lokal dan tidak mengubah foto profil akun Muse.")
         infoHeading(c,"Apa arti status akun?")
         infoBody(c,"Status bersifat lokal dan jujur: sudah atau belum dibuka hari ini, terakhir dibuka, berapa kali dibuka hari ini, perlu diperiksa bila lebih dari 3 hari, dan pernah masuk muse.ai. Aplikasi tidak menampilkan persen token dan tidak menyuntikkan skrip untuk membaca akun.")
         infoHeading(c,"Bagaimana mengatur urutan?")
         infoBody(c,"Menu titik tiga atau tekan lama baris akun, lalu Naikkan atau Turunkan.")
         infoHeading(c,"Apa yang terjadi bila profil dihapus?")
         infoBody(c,"Cookie, penyimpanan, cache, avatar lokal, dan sesi akun itu dihapus terverifikasi. Akun lain tidak disentuh. Menambah lagi nama yang sama akan meminta login dari awal.")
+        infoHeading(c,"Di mana pengaturan dan hasil uji?")
+        infoBody(c,"Dashboard hanya menampilkan ringkasan dan daftar akun. Kunci aplikasi, masa pengamatan, ringkasan kelulusan uji, mode tampilan, Tentang, Privasi, Bantuan, catatan rilis, cadangan daftar akun, periksa kesiapan, diagnostik, dan kriteria berhenti ada di halaman Pengaturan, dibuka dari baris Pengaturan di bawah daftar akun.")
         infoHeading(c,"Cadangan daftar akun berisi apa?")
         infoBody(c,"Hanya nama, urutan, dan waktu terakhir dibuka. Tanpa sesi, cookie, kata sandi, kode, atau avatar.")
     }
 
-    // Pop up catatan rilis profesional (Tahap 9): kartu membulat di
+    // Pop up catatan rilis profesional: kartu membulat di
     // tengah dengan logo maskot, judul dan chip versi, daftar yang
     // baru berpenanda centang, bagian tetap sama ringkas dalam bidang
     // lembut, dan tombol utama proporsional. Menggantikan halaman
@@ -3233,10 +3495,9 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(sectionTitle("Yang baru"))
         listOf(
-            "Pop up aplikasi didesain ulang: kartu membulat rapi, tombol proporsional, senada tema terang/gelap pilihanmu.",
-            "Avatar per agen: 12 pilihan bawaan generik yang digambar lokal, gambar galeri lokal, dan hapus gambar kembali ke inisial pastel.",
-            "Dashboard profesional dengan status lokal tiap agen dan kartu ringkasan hari ini.",
-            "Avatar tetap bisa diganti dari pilihan bawaan atau galeri, dan dihapus kembali ke inisial."
+            "Dashboard sekarang minimalis: kepala layar, kartu ringkasan hari ini, daftar akun, dan Tambah akun saja.",
+            "Bagian bawah yang panjang disembunyikan ke halaman Pengaturan tersendiri, dibuka dari baris Pengaturan di bawah daftar akun.",
+            "Pengamatan & uji serta Aplikasi & data, termasuk hasil uji, periksa kesiapan, dan diagnostik, ada di sana. Kunci aplikasi tetap paling atas dan penandanya tetap di kepala dashboard. Tidak ada fungsi yang hilang."
         ).forEach { item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
