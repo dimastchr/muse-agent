@@ -1,0 +1,15 @@
+# Kunci penandatanganan dan kata sandi tidak pernah masuk repo
+*.keystore
+*.jks
+*password*
+signing/
+
+# Hasil build
+app/build/
+dist/
+*.apk
+*.idsig
+
+# Alat lokal
+tools/
+__pycache__/
