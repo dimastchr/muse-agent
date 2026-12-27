@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Muse Agent — Tahap 6: pemakaian harian banyak akun, pengingat lembut
-  kunci aplikasi, ringkasan kelulusan uji; di atas Tahap 5.
-  Rencana: dokumen rencana internal (tidak disertakan)
+  Muse Agent v0.12.0 — dashboard profesional, avatar per agen,
+  status lokal, halaman Tentang/Privasi/Bantuan/Catatan rilis,
+  mode Terang/Gelap/Ikuti sistem, pop up profesional.
 
   Izin Android hanya INTERNET. Tanpa kamera, mikrofon, lokasi, kontak,
   penyimpanan luas, aksesibilitas, overlay, dan notifikasi.
@@ -11,8 +11,8 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="id.masdim.akunagen"
-    android:versionCode="11"
-    android:versionName="0.9.0">
+    android:versionCode="14"
+    android:versionName="0.12.0">
 
     <uses-sdk
         android:minSdkVersion="24"

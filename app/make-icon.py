@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Buat ikon Muse Agent dari logo maskot krem pilihan pengguna.
 
-Sumber: berkas logo sumber
-besar-buat-0-35832cdf-c7ef-4ccd-8f66-42a363fd43b3.webp
+Sumber: berkas logo sumber yang ditunjuk LOGO_SRC
 (maskot krem pucat 3D besar memenuhi ikon, wajah putih krem, pipi
 pink, gelembung chat krem di pojok kanan atas, latar putih krem).
 
