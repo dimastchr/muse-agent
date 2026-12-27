@@ -7,27 +7,48 @@ Muse Agent adalah pengalih akun Android yang sangat sederhana untuk
 Ketuk kartu lain, akun lain terbuka. Selesai.
 
 <p align="center">
-  <img src="screenshots/daftar-akun.svg" width="210" alt="Dashboard Muse Agent">
+  <img src="screenshots/daftar-akun.svg" width="210" alt="Dashboard minimalis Muse Agent">
+  <img src="screenshots/pemilih-gambar.svg" width="210" alt="Pemilih gambar 3D simetris Muse Agent">
   <img src="screenshots/pengaturan.svg" width="210" alt="Pengaturan Muse Agent">
   <img src="screenshots/catatan-rilis.svg" width="210" alt="Pop up catatan rilis Muse Agent">
-  <img src="screenshots/kunci.svg" width="210" alt="Layar kunci Muse Agent">
 </p>
 
 > Tangkapan layar di atas adalah mockup sederhana dari tampilan aslinya,
 > dengan nama akun contoh. Bukan akun sungguhan, bukan isi chat.
 
-## Yang baru di v0.12.0
+## Yang baru di v0.14.0
 
-- **Dashboard profesional:** kepala layar rapi dengan chip versi dan
-  penanda kunci, kartu ringkasan hari ini, daftar akun terkelompok
-  bersih, dan pengaturan terkelompok menurut maksud (Keamanan;
-  Pengamatan & uji; Aplikasi & data).
-- **Avatar per agen:** 12 pilihan gambar bawaan generik yang digambar
-  lokal oleh aplikasi, gambar dari galeri HP yang diperkecil dan
-  disimpan hanya di penyimpanan internal, dan hapus gambar kembali
-  ke inisial pastel. Avatar tidak diunggah, tidak ikut cadangan
-  daftar akun, dan tidak mengubah foto profil akun Muse.
-  Repo publik ini tidak membundel gambar avatar pribadi siapa pun.
+- **Dashboard minimalis:** isinya hanya kepala layar (maskot, judul,
+  chip versi, penanda Kunci menyala/mati), kartu ringkasan hari
+  ini, daftar akun agen, tombol Tambah akun, dan satu baris ringkas
+  **Pengaturan** di bawah daftar akun. Grup Keamanan; Pengamatan
+  & uji; Aplikasi & data tidak lagi terbuka panjang di dashboard.
+- **Halaman Pengaturan tersendiri:** dibuka dari baris Pengaturan
+  itu, dengan bilah atas berisi tombol kembali, judul
+  "Pengaturan", dan chip versi. Isi dan urutan grupnya sama:
+  Kunci aplikasi tetap paling atas di Keamanan; Masa pengamatan
+  dan Ringkasan kelulusan uji (hasil uji) di Pengamatan & uji;
+  Mode tampilan, Tentang, Privasi, Bantuan, Catatan rilis,
+  Cadangan daftar akun, Periksa kesiapan, Diagnostik, dan
+  Kriteria berhenti di Aplikasi & data. Tidak ada fungsi yang
+  hilang, dan tombol kembali dari halaman info yang dibuka dari
+  Pengaturan kembali ke Pengaturan.
+- **Pilih dari galeri diperbaiki:** "Pilih dari galeri" membuka
+  pemilih foto sistem (galeri sungguhan, tanpa izin baru), bukan
+  aplikasi Files. Gambar pilihan dibaca sekali lalu disimpan
+  lokal jadi avatar lingkaran.
+- **Pilihan gambar bawaan 3D bernama lucu:** Mochi, Boba, Bobo,
+  Pucuk, Wus, dan Kicau — gambar 3D lembut satu keluarga visual
+  dengan logo maskot — ditambah enam pilihan generik lain yang
+  digambar lokal oleh aplikasi. Pemilih gambarnya simetris dan
+  proporsional: grid empat kolom memenuhi lebar kartu, tanpa ruang
+  kosong timpang. Repo publik ini tidak membundel gambar avatar
+  pribadi siapa pun.
+- **Avatar per agen:** pilihan bawaan di atas, gambar dari galeri
+  HP yang diperkecil dan disimpan hanya di penyimpanan internal,
+  dan hapus gambar kembali ke inisial pastel. Avatar tidak
+  diunggah, tidak ikut cadangan daftar akun, dan tidak mengubah
+  foto profil akun Muse.
 - **Status lokal tiap agen:** sudah atau belum dibuka hari ini,
   terakhir dibuka, berapa kali dibuka hari ini, chip *Hari ini* /
   *Perlu diperiksa* / *Belum dibuka*, dan pernah masuk muse.ai.
@@ -91,7 +112,9 @@ status lokal, pilihan tampilan, dan avatar lokal.
    ("Pindah ke …") tanpa bolak-balik.
 5. Nyalakan kunci aplikasi di Pengaturan.
 6. Ganti gambar agen lewat menu titik tiga pada baris akun:
-   pilihan bawaan generik atau galeri HP.
+   pilihan bawaan 3D bernama lucu, pilihan generik lain, atau
+   galeri HP. Pengaturan lain ada di balik satu baris Pengaturan
+   di bawah daftar akun.
 
 Syarat: Android dengan WebView yang mendukung multi-profil
 (`MULTI_PROFILE`). Aplikasi akan memberi tahu bila HP tidak mendukungnya.
@@ -103,13 +126,13 @@ jalur yang teruji.
 
 ## Rilis
 
-- **v0.12.0** — `muse-agent-v0.12.0.apk`
-  SHA-256: `089adb8cb35960a83027a077ff20779f2d8c4d83f1aaea88588094988fd130e5`
+- **v0.14.0** — `muse-agent-v0.14.0.apk`
+  SHA-256: `d6c603674ae8407acc44583e1b26390be5fe99f09b2a5c2bd0d9978f8762c71e`
 
 Periksa checksum sebelum memasang:
 
 ```bash
-sha256sum muse-agent-v0.12.0.apk
+sha256sum muse-agent-v0.14.0.apk
 ```
 
 ## Bangun sendiri
@@ -126,7 +149,8 @@ Yang dibutuhkan:
 - Ikon PNG: jalankan `app/make-icon.py` dengan `LOGO_SRC` menunjuk
   berkas logo sumbermu, atau sediakan sendiri PNG di
   `app/res/drawable-nodpi/` dan `app/res/mipmap-*/`
-  (ikon biner tidak disertakan di repo ini)
+  (ikon biner tidak disertakan di repo ini; enam gambar avatar
+  3D bernama lucu disertakan di `app/res/drawable-nodpi/`)
 
 Buat kunci penandatangananmu sendiri, lalu:
 
@@ -152,7 +176,8 @@ app/
   AndroidManifest.xml        izin hanya INTERNET, allowBackup=false
   build.sh                   build manual tanpa Gradle
   make-icon.py               buat ikon dari logo sumber
-  res/                       tema, string, latar ikon adaptif
+  res/                       tema, string, latar ikon adaptif,
+                            enam avatar 3D bernama lucu
   src/id/masdim/akunagen/
     MainActivity.kt          seluruh aplikasi, satu berkas
 screenshots/                 mockup sederhana tampilan aplikasi
