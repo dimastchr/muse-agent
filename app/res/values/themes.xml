@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tema terang: abu-abu muda redup monokrom, tidak menyilaukan. -->
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#E9E9E6</item>
+        <item name="android:colorBackground">#E9E9E6</item>
+        <item name="android:textColorPrimary">#1B1B1A</item>
+        <item name="android:textColorSecondary">#6E6E6A</item>
+        <item name="android:colorAccent">#3A3A38</item>
+        <item name="android:statusBarColor">#E9E9E6</item>
+        <item name="android:navigationBarColor">#E9E9E6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
