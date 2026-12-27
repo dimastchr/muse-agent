@@ -1,47 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="390" height="780" viewBox="0 0 390 780">
-<title>Pengaturan Muse Agent</title>
+<title>Halaman Pengaturan Muse Agent</title>
 <rect width="390" height="780" fill="#E9E9E6"/>
 <text x="28" y="40" font-family="sans-serif" font-size="14" fill="#6E6E6A">9.41</text>
-
-<text x="24" y="96" font-family="sans-serif" font-size="27" font-weight="700" fill="#1B1B1A">Pengaturan</text>
-<text x="24" y="120" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">KEAMANAN</text>
-<rect x="24" y="132" width="342" height="116" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
-<text x="44" y="159" font-family="sans-serif" font-size="16" fill="#1B1B1A">Kunci aplikasi</text>
-<text x="44" y="179" font-family="sans-serif" font-size="12" fill="#6E6E6A">PIN/pola/biometrik layar kunci</text>
-<rect x="300" y="147" width="46" height="28" rx="14" fill="#2A2A28"/><circle cx="332" cy="161" r="11" fill="#F6F6F3"/>
-<line x1="44" y1="190" x2="366" y2="190" stroke="#E1E1DB"/>
-<text x="44" y="217" font-family="sans-serif" font-size="16" fill="#1B1B1A">Mode tampilan</text>
-<text x="44" y="237" font-family="sans-serif" font-size="12" fill="#6E6E6A">Terang, Gelap, atau Ikuti sistem</text>
-<text x="346" y="224" text-anchor="end" font-family="sans-serif" font-size="12.5" fill="#6E6E6A">Ikuti sistem &#8250;</text>
-<text x="24" y="282" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">PENGAMATAN &amp; UJI</text>
-<rect x="24" y="294" width="342" height="116" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
-<text x="44" y="321" font-family="sans-serif" font-size="16" fill="#1B1B1A">Masa pengamatan</text>
-<text x="44" y="341" font-family="sans-serif" font-size="12" fill="#6E6E6A">Hari ke-2 dari &#177;7 hari</text>
-<text x="352" y="330" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<line x1="44" y1="352" x2="366" y2="352" stroke="#E1E1DB"/>
-<text x="44" y="379" font-family="sans-serif" font-size="16" fill="#1B1B1A">Ringkasan kelulusan uji</text>
-<text x="44" y="399" font-family="sans-serif" font-size="12" fill="#6E6E6A">Jujur belum lolos bila ada kosong</text>
-<text x="352" y="388" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<text x="24" y="444" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">APLIKASI &amp; DATA</text>
-<rect x="24" y="456" width="342" height="290" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
-<text x="44" y="483" font-family="sans-serif" font-size="16" fill="#1B1B1A">Tentang</text>
-<text x="44" y="503" font-family="sans-serif" font-size="12" fill="#6E6E6A">versi 0.12.0 &#8226; lisensi MIT</text>
-<text x="352" y="492" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<line x1="44" y1="514" x2="366" y2="514" stroke="#E1E1DB"/>
-<text x="44" y="541" font-family="sans-serif" font-size="16" fill="#1B1B1A">Privasi</text>
-<text x="44" y="561" font-family="sans-serif" font-size="12" fill="#6E6E6A">Tidak mengumpulkan data</text>
-<text x="352" y="550" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<line x1="44" y1="572" x2="366" y2="572" stroke="#E1E1DB"/>
-<text x="44" y="599" font-family="sans-serif" font-size="16" fill="#1B1B1A">Bantuan</text>
-<text x="44" y="619" font-family="sans-serif" font-size="12" fill="#6E6E6A">Tanya jawab singkat</text>
-<text x="352" y="608" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<line x1="44" y1="630" x2="366" y2="630" stroke="#E1E1DB"/>
-<text x="44" y="657" font-family="sans-serif" font-size="16" fill="#1B1B1A">Catatan rilis</text>
-<text x="44" y="677" font-family="sans-serif" font-size="12" fill="#6E6E6A">Yang baru di versi ini</text>
-<text x="352" y="666" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<line x1="44" y1="688" x2="366" y2="688" stroke="#E1E1DB"/>
-<text x="44" y="715" font-family="sans-serif" font-size="16" fill="#1B1B1A">Cadangan daftar akun</text>
-<text x="44" y="735" font-family="sans-serif" font-size="12" fill="#6E6E6A">Nama dan urutan saja, tanpa sesi</text>
-<text x="352" y="724" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
-<text x="195" y="762" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#6E6E6A">Aplikasi pribadi tidak resmi, tidak terafiliasi dengan Muse.</text>
+<rect x="0" y="54" width="390" height="54" fill="#F6F6F3"/>
+<text x="28" y="90" font-family="sans-serif" font-size="20" fill="#1B1B1A">&#8592;</text>
+<text x="58" y="89" font-family="sans-serif" font-size="18" font-weight="600" fill="#1B1B1A">Pengaturan</text>
+<rect x="302" y="69" width="64" height="24" rx="12" fill="#EEEEEB"/><text x="334" y="85" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#6E6E6A">v0.14.0</text>
+<line x1="0" y1="108" x2="390" y2="108" stroke="#D8D8D2"/>
+<text x="24" y="138" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">KEAMANAN</text>
+<rect x="24" y="148" width="342" height="58" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
+<text x="44" y="174" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Kunci aplikasi</text>
+<text x="44" y="193" font-family="sans-serif" font-size="12" fill="#6E6E6A">PIN/pola/biometrik layar kunci</text>
+<rect x="300" y="163" width="46" height="28" rx="14" fill="#2A2A28"/><circle cx="332" cy="177" r="11" fill="#F6F6F3"/>
+<text x="24" y="236" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">PENGAMATAN &amp; UJI</text>
+<rect x="24" y="246" width="342" height="116" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
+<text x="44" y="272" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Masa pengamatan</text>
+<text x="44" y="291" font-family="sans-serif" font-size="12" fill="#6E6E6A">Hari ke-2 dari ±7 · 1 hari ditandai</text>
+<text x="352" y="282" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<line x1="44" y1="304" x2="366" y2="304" stroke="#E1E1DB"/>
+<text x="44" y="330" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Ringkasan kelulusan uji</text>
+<text x="44" y="349" font-family="sans-serif" font-size="12" fill="#6E6E6A">4 dari 11 butir terpenuhi. Ketuk untuk rincian</text>
+<text x="352" y="340" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<text x="24" y="392" font-family="sans-serif" font-size="11" letter-spacing="1.5" fill="#6E6E6A">APLIKASI &amp; DATA</text>
+<rect x="24" y="402" width="342" height="232" rx="20" fill="#F6F6F3" stroke="#D8D8D2"/>
+<text x="44" y="428" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Mode tampilan</text>
+<text x="44" y="447" font-family="sans-serif" font-size="12" fill="#6E6E6A">Ikuti sistem</text>
+<text x="352" y="438" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<line x1="44" y1="460" x2="366" y2="460" stroke="#E1E1DB"/>
+<text x="44" y="486" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Tentang</text>
+<text x="44" y="505" font-family="sans-serif" font-size="12" fill="#6E6E6A">Muse Agent versi 0.14.0</text>
+<text x="352" y="496" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<line x1="44" y1="518" x2="366" y2="518" stroke="#E1E1DB"/>
+<text x="44" y="544" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Privasi</text>
+<text x="44" y="563" font-family="sans-serif" font-size="12" fill="#6E6E6A">Data lokal, tanpa pelacak, izin hanya internet</text>
+<text x="352" y="554" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<line x1="44" y1="576" x2="366" y2="576" stroke="#E1E1DB"/>
+<text x="44" y="602" font-family="sans-serif" font-size="15.5" fill="#1B1B1A">Bantuan</text>
+<text x="44" y="621" font-family="sans-serif" font-size="12" fill="#6E6E6A">Tambah akun, login kode, avatar, dan hapus profil</text>
+<text x="352" y="612" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6E6E6A">&#8250;</text>
+<text x="195" y="662" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#6E6E6A">Muse Agent v0.14.0 &#8226; Aplikasi pribadi tidak resmi.</text>
 </svg>
