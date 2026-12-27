@@ -21,11 +21,19 @@ dengan Muse atau Meta.
   itu sendiri; redirect unduhan diikuti manual, wajib https dan host
   yang diizinkan, supaya cookie tidak bocor ke domain tujuan redirect.
 - Hapus akun memverifikasi profil benar-benar hilang dari ProfileStore
-  sebelum metadata dibuang.
+  sebelum metadata dibuang; avatar lokal akun itu ikut terhapus.
+- Avatar per agen hanya tampilan lokal: pilihan bawaan generik
+  digambar oleh aplikasi, gambar galeri diperkecil dan disimpan di
+  penyimpanan internal. Avatar tidak diunggah, tidak ikut cadangan
+  daftar akun, dan tidak mengubah foto profil akun Muse. Repo publik
+  tidak membundel gambar avatar pribadi siapa pun.
+- Status tiap agen bersifat lokal (terakhir dibuka, jumlah dibuka
+  hari ini, perlu diperiksa). Aplikasi tidak menampilkan persen
+  token dan tidak membaca status login dari server.
 - Diagnostik hanya nama host dan kode error, tersimpan lokal,
   maksimal 30 kejadian, bisa dihapus.
 - Cadangan daftar akun hanya nama, urutan, dan terakhir dibuka.
-  Tanpa UUID, cookie, atau sesi.
+  Tanpa UUID, cookie, sesi, atau avatar.
 
 ## Yang tetap jadi tanggung jawab pengguna
 
