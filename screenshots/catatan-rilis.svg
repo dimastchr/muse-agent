@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="780" viewBox="0 0 390 780">
+<title>Catatan rilis Muse Agent</title>
+<rect width="390" height="780" fill="#E9E9E6"/>
+<text x="28" y="40" font-family="sans-serif" font-size="14" fill="#6E6E6A">9.41</text>
+
+<rect width="390" height="780" fill="#3A3A38" opacity="0.45"/>
+<rect x="24" y="150" width="342" height="470" rx="28" fill="#F6F6F3"/>
+<rect x="46" y="174" width="56" height="56" rx="17" fill="#FFF4EF"/>
+<g transform="translate(74,206) scale(0.4)">
+<path d="M-38,52 C-52,20 -50,-28 -30,-52 C-16,-68 16,-68 30,-52 C50,-28 52,20 38,52 C30,66 -30,66 -38,52 Z" fill="#E4CDB4"/>
+<ellipse cx="0" cy="-24" rx="30" ry="24" fill="#FFF6EC"/>
+<circle cx="-11" cy="-26" r="3.4" fill="#2A211C"/><circle cx="11" cy="-26" r="3.4" fill="#2A211C"/>
+<path d="M-6,-17 Q0,-12 6,-17" stroke="#2A211C" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<ellipse cx="-19" cy="-18" rx="5" ry="3.4" fill="#F3A9A9"/><ellipse cx="19" cy="-18" rx="5" ry="3.4" fill="#F3A9A9"/>
+<g transform="translate(46,-58)"><rect x="-17" y="-13" width="34" height="24" rx="11" fill="#EFDCC4"/><path d="M-8,10 L-12,19 L2,11 Z" fill="#EFDCC4"/><circle cx="-8" cy="-1" r="2.4" fill="#B99B78"/><circle cx="0" cy="-1" r="2.4" fill="#B99B78"/><circle cx="8" cy="-1" r="2.4" fill="#B99B78"/></g>
+</g>
+<text x="118" y="202" font-family="sans-serif" font-size="23" font-weight="700" fill="#1B1B1A">Yang baru</text>
+<text x="118" y="224" font-family="sans-serif" font-size="13" fill="#6E6E6A">Catatan rilis Muse Agent</text>
+<rect x="286" y="182" width="58" height="24" rx="12" fill="#EEEEEB"/><text x="315" y="198" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#6E6E6A">v0.12.0</text>
+<line x1="46" y1="250" x2="344" y2="250" stroke="#E1E1DB"/>
+<circle cx="66" cy="295" r="11" fill="#E2F0E2"/><text x="66" y="300" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4A7C4E">&#10003;</text><text x="88" y="300" font-family="sans-serif" font-size="14.5" fill="#1B1B1A">Dashboard profesional dengan kartu ringkasan</text>
+<circle cx="66" cy="333" r="11" fill="#E2F0E2"/><text x="66" y="338" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4A7C4E">&#10003;</text><text x="88" y="338" font-family="sans-serif" font-size="14.5" fill="#1B1B1A">Avatar per agen: bawaan generik dan galeri</text>
+<circle cx="66" cy="371" r="11" fill="#E2F0E2"/><text x="66" y="376" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4A7C4E">&#10003;</text><text x="88" y="376" font-family="sans-serif" font-size="14.5" fill="#1B1B1A">Status lokal tiap agen di dashboard</text>
+<circle cx="66" cy="409" r="11" fill="#E2F0E2"/><text x="66" y="414" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4A7C4E">&#10003;</text><text x="88" y="414" font-family="sans-serif" font-size="14.5" fill="#1B1B1A">Tentang, Privasi, Bantuan, Catatan rilis</text>
+<circle cx="66" cy="447" r="11" fill="#E2F0E2"/><text x="66" y="452" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#4A7C4E">&#10003;</text><text x="88" y="452" font-family="sans-serif" font-size="14.5" fill="#1B1B1A">Mode Terang, Gelap, atau Ikuti sistem</text>
+<rect x="46" y="492" width="298" height="64" rx="16" fill="#ECECE8"/>
+<text x="62" y="518" font-family="sans-serif" font-size="12.5" fill="#6E6E6A">Tetap sama: izin hanya INTERNET, profil</text>
+<text x="62" y="538" font-family="sans-serif" font-size="12.5" fill="#6E6E6A">terpisah per akun, tanpa skrip suntikan.</text>
+<rect x="46" y="568" width="298" height="38" rx="16" fill="#2A2A28"/>
+<text x="195" y="593" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="600" fill="#F6F6F3">Mengerti</text>
+</svg>
