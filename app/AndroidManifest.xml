@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Muse Agent v0.12.0 — dashboard profesional, avatar per agen,
-  status lokal, halaman Tentang/Privasi/Bantuan/Catatan rilis,
-  mode Terang/Gelap/Ikuti sistem, pop up profesional.
+  Muse Agent v0.14.0 — dashboard minimalis: grup Keamanan,
+  Pengamatan & uji, dan Aplikasi & data tersembunyi di halaman
+  Pengaturan tersendiri dari satu baris ringkas Pengaturan;
+  avatar per agen (pilihan bawaan 3D bernama lucu, pemilih
+  simetris, perbaikan pilih dari galeri), status lokal, halaman
+  Tentang/Privasi/Bantuan/Catatan rilis, mode Terang/Gelap/Ikuti
+  sistem, pop up profesional.
 
   Izin Android hanya INTERNET. Tanpa kamera, mikrofon, lokasi, kontak,
   penyimpanan luas, aksesibilitas, overlay, dan notifikasi.
@@ -11,8 +15,8 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="id.masdim.akunagen"
-    android:versionCode="14"
-    android:versionName="0.12.0">
+    android:versionCode="17"
+    android:versionName="0.14.0">
 
     <uses-sdk
         android:minSdkVersion="24"

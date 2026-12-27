@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build manual Muse Agent v0.12.0 tanpa Gradle.
+# Build manual Muse Agent v0.14.0 tanpa Gradle.
 # Pipeline: aapt2 -> kotlinc -> d8 -> zip -> zipalign -> apksigner.
 #
 # Lingkungan yang wajib diisi (lihat README):
@@ -28,7 +28,7 @@ KOTLIN_STDLIB="$KOTLINC_HOME/lib/kotlin-stdlib.jar"
 
 OUT="${OUT:-$PWD/../dist}"
 BUILD="$PWD/build"
-APK_NAME="muse-agent-v0.12.0.apk"
+APK_NAME="muse-agent-v0.14.0.apk"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/res-compiled" "$BUILD/classes" "$OUT"
 
