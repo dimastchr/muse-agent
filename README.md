@@ -7,13 +7,38 @@ Muse Agent adalah pengalih akun Android yang sangat sederhana untuk
 Ketuk kartu lain, akun lain terbuka. Selesai.
 
 <p align="center">
-  <img src="screenshots/daftar-akun.svg" width="260" alt="Daftar akun Muse Agent">
-  <img src="screenshots/pengaturan.svg" width="260" alt="Pengaturan Muse Agent">
-  <img src="screenshots/kunci.svg" width="260" alt="Layar kunci Muse Agent">
+  <img src="screenshots/daftar-akun.svg" width="210" alt="Dashboard Muse Agent">
+  <img src="screenshots/pengaturan.svg" width="210" alt="Pengaturan Muse Agent">
+  <img src="screenshots/catatan-rilis.svg" width="210" alt="Pop up catatan rilis Muse Agent">
+  <img src="screenshots/kunci.svg" width="210" alt="Layar kunci Muse Agent">
 </p>
 
 > Tangkapan layar di atas adalah mockup sederhana dari tampilan aslinya,
 > dengan nama akun contoh. Bukan akun sungguhan, bukan isi chat.
+
+## Yang baru di v0.12.0
+
+- **Dashboard profesional:** kepala layar rapi dengan chip versi dan
+  penanda kunci, kartu ringkasan hari ini, daftar akun terkelompok
+  bersih, dan pengaturan terkelompok menurut maksud (Keamanan;
+  Pengamatan & uji; Aplikasi & data).
+- **Avatar per agen:** 12 pilihan gambar bawaan generik yang digambar
+  lokal oleh aplikasi, gambar dari galeri HP yang diperkecil dan
+  disimpan hanya di penyimpanan internal, dan hapus gambar kembali
+  ke inisial pastel. Avatar tidak diunggah, tidak ikut cadangan
+  daftar akun, dan tidak mengubah foto profil akun Muse.
+  Repo publik ini tidak membundel gambar avatar pribadi siapa pun.
+- **Status lokal tiap agen:** sudah atau belum dibuka hari ini,
+  terakhir dibuka, berapa kali dibuka hari ini, chip *Hari ini* /
+  *Perlu diperiksa* / *Belum dibuka*, dan pernah masuk muse.ai.
+  Status ini jujur dan lokal — aplikasi tidak menampilkan persen
+  token dan tidak menyuntikkan skrip untuk membaca akun.
+- **Halaman Tentang, Privasi, Bantuan, dan Catatan rilis** di dalam
+  aplikasi. Catatan rilis tampil sekali sesudah pembaruan.
+- **Mode Terang, Gelap, atau Ikuti sistem.**
+- **Pop up profesional:** catatan rilis dan dialog lain tampil
+  sebagai kartu membulat rapi dengan tombol proporsional, senada
+  tema pilihanmu.
 
 ## Kenapa sesederhana ini?
 
@@ -52,7 +77,8 @@ Muse Agent sengaja **tidak** punya semua itu:
 - **Diagnostik lokal** hanya mencatat nama host dan kode error —
   tanpa jalur URL, query, kode login, atau isi halaman.
 
-Metadata lokal hanya label akun, UUID profil, dan waktu terakhir dibuka.
+Metadata lokal hanya label akun, UUID profil, waktu dan jumlah dibuka,
+status lokal, pilihan tampilan, dan avatar lokal.
 
 ## Cara pakai
 
@@ -64,6 +90,8 @@ Metadata lokal hanya label akun, UUID profil, dan waktu terakhir dibuka.
 4. Pindah akun dari daftar, atau dari menu titik tiga di bilah atas
    ("Pindah ke …") tanpa bolak-balik.
 5. Nyalakan kunci aplikasi di Pengaturan.
+6. Ganti gambar agen lewat menu titik tiga pada baris akun:
+   pilihan bawaan generik atau galeri HP.
 
 Syarat: Android dengan WebView yang mendukung multi-profil
 (`MULTI_PROFILE`). Aplikasi akan memberi tahu bila HP tidak mendukungnya.
@@ -75,13 +103,13 @@ jalur yang teruji.
 
 ## Rilis
 
-- **v0.9.0** — `muse-agent-v0.9.0.apk`
-  SHA-256: `d2542c2c07af51eb363d398ad50ef88f5c290f5bad5b87719546a8f8ee4e85ed`
+- **v0.12.0** — `muse-agent-v0.12.0.apk`
+  SHA-256: `089adb8cb35960a83027a077ff20779f2d8c4d83f1aaea88588094988fd130e5`
 
 Periksa checksum sebelum memasang:
 
 ```bash
-sha256sum muse-agent-v0.9.0.apk
+sha256sum muse-agent-v0.12.0.apk
 ```
 
 ## Bangun sendiri
