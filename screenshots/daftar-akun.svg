@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="780" viewBox="0 0 390 780">
+<title>Daftar akun Muse Agent</title>
+<rect width="390" height="780" fill="#E9E9E6"/>
+<text x="28" y="40" font-family="sans-serif" font-size="14" fill="#6E6E6A">9.41</text>
+<g transform="translate(78,118) scale(0.72)">
+<path d="M-38,52 C-52,20 -50,-28 -30,-52 C-16,-68 16,-68 30,-52 C50,-28 52,20 38,52 C30,66 -30,66 -38,52 Z" fill="#E4CDB4"/>
+<ellipse cx="0" cy="-24" rx="30" ry="24" fill="#FFF6EC"/>
+<circle cx="-11" cy="-26" r="3.4" fill="#2A211C"/><circle cx="11" cy="-26" r="3.4" fill="#2A211C"/>
+<path d="M-6,-17 Q0,-12 6,-17" stroke="#2A211C" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<ellipse cx="-19" cy="-18" rx="5" ry="3.4" fill="#F3A9A9"/><ellipse cx="19" cy="-18" rx="5" ry="3.4" fill="#F3A9A9"/>
+<g transform="translate(46,-58)"><rect x="-17" y="-13" width="34" height="24" rx="11" fill="#EFDCC4"/><path d="M-8,10 L-12,19 L2,11 Z" fill="#EFDCC4"/><circle cx="-8" cy="-1" r="2.4" fill="#B99B78"/><circle cx="0" cy="-1" r="2.4" fill="#B99B78"/><circle cx="8" cy="-1" r="2.4" fill="#B99B78"/></g>
+</g>
+<text x="132" y="112" font-family="sans-serif" font-size="27" font-weight="700" fill="#1B1B1A">Muse Agent</text>
+<text x="132" y="138" font-family="sans-serif" font-size="14" fill="#6E6E6A">Pengalih akun muse.ai, profil terpisah</text>
+<text x="24" y="198" font-family="sans-serif" font-size="13" fill="#6E6E6A">3 akun agen sekunder &#8226; 2 dari 3 dibuka hari ini</text>
+<rect x="24" y="214" width="342" height="76" rx="18" fill="#F6F6F3" stroke="#D8D8D2"/>
+<circle cx="66" cy="252" r="24" fill="#2A2A28"/><text x="66" y="260" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#F6F6F3">R</text>
+<text x="106" y="248" font-family="sans-serif" font-size="19" font-weight="600" fill="#1B1B1A">Agen Riset</text>
+<text x="106" y="271" font-family="sans-serif" font-size="13" fill="#6E6E6A">sudah dibuka hari ini</text>
+<text x="338" y="260" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#6E6E6A">&#8942;</text>
+<rect x="24" y="302" width="342" height="76" rx="18" fill="#F6F6F3" stroke="#D8D8D2"/>
+<circle cx="66" cy="340" r="24" fill="#2A2A28"/><text x="66" y="348" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#F6F6F3">S</text>
+<text x="106" y="336" font-family="sans-serif" font-size="19" font-weight="600" fill="#1B1B1A">Agen Sekolah</text>
+<text x="106" y="359" font-family="sans-serif" font-size="13" fill="#6E6E6A">sudah dibuka hari ini</text>
+<text x="338" y="348" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#6E6E6A">&#8942;</text>
+<rect x="24" y="390" width="342" height="76" rx="18" fill="#F6F6F3" stroke="#D8D8D2"/>
+<circle cx="66" cy="428" r="24" fill="#2A2A28"/><text x="66" y="436" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#F6F6F3">K</text>
+<text x="106" y="424" font-family="sans-serif" font-size="19" font-weight="600" fill="#1B1B1A">Agen Keuangan</text>
+<text x="106" y="447" font-family="sans-serif" font-size="13" fill="#6E6E6A">terakhir dibuka kemarin</text>
+<text x="338" y="436" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#6E6E6A">&#8942;</text>
+<rect x="24" y="486" width="342" height="54" rx="16" fill="#2A2A28"/>
+<text x="195" y="520" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="600" fill="#F6F6F3">Periksa berikutnya: Agen Keuangan</text>
+<rect x="24" y="552" width="342" height="54" rx="16" fill="#F6F6F3" stroke="#D8D8D2"/>
+<text x="195" y="586" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="600" fill="#1B1B1A">Tambah akun</text>
+<text x="195" y="742" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#6E6E6A">Aplikasi pribadi tidak resmi, tidak terafiliasi dengan Muse.</text>
+</svg>
