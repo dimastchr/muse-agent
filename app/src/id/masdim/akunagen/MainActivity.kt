@@ -2,14 +2,24 @@ package id.masdim.akunagen
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.ContextThemeWrapper
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -41,6 +51,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -55,6 +66,8 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -63,11 +76,11 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Muse Agent — Tahap 6: pemakaian harian banyak akun (penanda dibuka
- * hari ini, periksa akun berikutnya, pindah akun dari bilah atas),
- * pengingat lembut kunci aplikasi, dan ringkasan kelulusan uji untuk
- * akhir masa pengamatan; di atas Tahap 5 (logo maskot krem, panel
- * periksa kesiapan, catatan pengamatan harian, diagnostik lokal).
+ * Muse Agent v0.12.0 — dashboard profesional, avatar per agen,
+ * status lokal tiap agen, halaman Tentang/Privasi/Bantuan/Catatan
+ * rilis, mode Terang/Gelap/Ikuti sistem, dan pop up profesional.
+ * Versi repo publik: avatar bawaan generik yang digambar lokal;
+ * tidak ada gambar avatar pribadi yang dibundel.
  *
  * Aplikasi pribadi tidak resmi. Hanya membuka muse.ai dalam profil
  * WebView terpisah per akun (API multi-profil AndroidX WebKit).
@@ -77,12 +90,12 @@ import java.util.UUID
  * broadcast, pengiriman otomatis, polling, rotasi akun, pemalsuan
  * user-agent/timezone/bahasa, aksesibilitas, overlay, JavaScript bridge,
  * penyuntikan skrip, pembacaan isi chat/kredensial, analitik, dan
- * pembaruan otomatis. Metadata lokal hanya label, UUID profil, dan waktu
- * terakhir dibuka; sesi login hanya hidup di profil WebView masing-masing.
+ * pembaruan otomatis. Metadata lokal hanya label, UUID profil, waktu dan jumlah
+ * dibuka, status lokal, pilihan tampilan, dan avatar lokal; sesi login hanya hidup di profil WebView masing-masing.
  */
 class MainActivity : Activity() {
 
-    private data class Account(val label: String, val profileUuid: String, var lastOpened: Long)
+    private data class Account(val label: String, val profileUuid: String, var lastOpened: Long, var avatar: String? = null, var openCountToday: Int = 0, var openCountDate: String = "", var everEnteredMuse: Boolean = false)
 
     private data class PendingDownload(
         val url: String,
@@ -106,6 +119,10 @@ class MainActivity : Activity() {
     private var pendingDownload: PendingDownload? = null
 
     private var unlocked = false
+    private var pendingAvatarAccountUuid: String? = null
+    private var infoPageOpen = false
+    private var infoReturnAccount: Account? = null
+    private var releaseNotesChecked = false
 
     // Diagnostik login: hanya nama host dan kode error, TANPA jalur URL,
     // query, kode login, atau isi halaman (rencana v2 Bagian 3).
@@ -140,6 +157,7 @@ class MainActivity : Activity() {
         private const val REQ_UNLOCK = 1003
         private const val REQ_EXPORT_ACCOUNTS = 1004
         private const val REQ_IMPORT_ACCOUNTS = 1005
+        private const val REQ_AVATAR_IMAGE = 1006
         private const val MAX_ACCOUNTS = 20
         private const val MAX_LABEL_CHARS = 40
         private const val MAX_IMPORT_BYTES = 64 * 1024
@@ -180,27 +198,117 @@ class MainActivity : Activity() {
     }
 
 
-    // Palet monokrom redup: abu-abu muda, teks hitam, aksen seperlunya.
-    // Warna terang menyilaukan mata pengguna, jadi tidak ada warna mencolok.
+    // Palet redup profesional: abu-abu muda hangat, kartu hampir putih,
+    // teks hitam lembut, aksen seperlunya. Warna terang menyilaukan
+    // mata pengguna, jadi tidak ada warna mencolok; warna hanya muncul
+    // sebagai pastel lembut pada avatar akun dan chip status.
     // Mode gelap mengikuti sistem.
     private data class Palette(
+        val night: Boolean,
         val bg: Int, val card: Int, val border: Int,
-        val text: Int, val secondary: Int, val ink: Int, val onInk: Int
+        val text: Int, val secondary: Int, val ink: Int, val onInk: Int,
+        val surfaceMuted: Int, val success: Int, val warning: Int
     )
 
-    private fun palette(): Palette {
-        val night = (resources.configuration.uiMode and
+    private fun themeMode(): String = prefs.getString("theme_mode", "system") ?: "system"
+
+    private fun isNightMode(): Boolean = when (themeMode()) {
+        "dark" -> true
+        "light" -> false
+        else -> (resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun dialogBuilder(): AlertDialog.Builder {
+        val theme = if (isNightMode()) android.R.style.Theme_Material_Dialog_Alert
+            else android.R.style.Theme_Material_Light_Dialog_Alert
+        return AlertDialog.Builder(ContextThemeWrapper(this, theme))
+    }
+
+    // Pop up profesional (Tahap 9): semua dialog aplikasi memakai
+    // kartu membulat senada tema abu-abu muda redup / gelap pilihan,
+    // lebar proporsional, judul dan isi mengikuti palet, tombol utama
+    // terisi tinta dan tombol pendamping lembut. Bukan lagi dialog
+    // bawaan polos. Isi dan keputusan tiap dialog tidak berubah.
+    private fun AlertDialog.Builder.showStyled(): AlertDialog {
+        val dialog = create()
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
+        return dialog
+    }
+
+    private fun styleDialog(dialog: AlertDialog) {
+        val pal = palette()
+        dialog.window?.apply {
+            setBackgroundDrawable(roundedBg(pal.card, 28, pal.border))
+            setDimAmount(0.45f)
+            val width = minOf(dp(430), (resources.displayMetrics.widthPixels * 0.92f).toInt())
+            setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val titleId = resources.getIdentifier("alertTitle", "id", "android")
+        if (titleId != 0) {
+            dialog.findViewById<TextView>(titleId)?.apply {
+                setTextColor(pal.text); textSize = 19f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+        }
+        dialog.findViewById<TextView>(android.R.id.message)?.apply {
+            setTextColor(pal.secondary); textSize = 14.5f; setLineSpacing(0f, 1.32f)
+        }
+        listOf(
+            AlertDialog.BUTTON_POSITIVE to true,
+            AlertDialog.BUTTON_NEUTRAL to false,
+            AlertDialog.BUTTON_NEGATIVE to false
+        ).forEach { (which, primary) ->
+            dialog.getButton(which)?.apply {
+                isAllCaps = false; textSize = 14.5f; stateListAnimator = null
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                if (primary) {
+                    setTextColor(pal.onInk); background = roundedBg(pal.ink, 14)
+                } else {
+                    setTextColor(pal.text); background = roundedBg(pal.surfaceMuted, 14, pal.border)
+                }
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                (layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    leftMargin = dp(4); rightMargin = dp(4); topMargin = dp(6); bottomMargin = dp(8)
+                }
+            }
+        }
+    }
+
+    private fun applyWindowTheme() {
+        val pal = palette()
+        window.statusBarColor = pal.bg
+        window.navigationBarColor = pal.bg
+        if (Build.VERSION.SDK_INT >= 23) {
+            var flags = window.decorView.systemUiVisibility
+            flags = if (!pal.night) flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                else flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            if (Build.VERSION.SDK_INT >= 26) {
+                flags = if (!pal.night) flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    else flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            }
+            @Suppress("DEPRECATION") window.decorView.systemUiVisibility = flags
+        }
+        root?.setBackgroundColor(pal.bg)
+    }
+
+    private fun palette(): Palette {
+        val night = isNightMode()
         return if (night) Palette(
-            bg = Color.rgb(23, 23, 23), card = Color.rgb(35, 35, 35),
-            border = Color.rgb(51, 51, 51), text = Color.rgb(240, 240, 236),
-            secondary = Color.rgb(166, 166, 160), ink = Color.rgb(216, 216, 210),
-            onInk = Color.rgb(23, 23, 23)
+            night = true,
+            bg = Color.rgb(22, 22, 21), card = Color.rgb(34, 34, 33),
+            border = Color.rgb(50, 50, 48), text = Color.rgb(242, 242, 238),
+            secondary = Color.rgb(168, 168, 162), ink = Color.rgb(232, 232, 226),
+            onInk = Color.rgb(26, 26, 25), surfaceMuted = Color.rgb(44, 44, 42),
+            success = Color.rgb(139, 184, 138), warning = Color.rgb(216, 178, 110)
         ) else Palette(
-            bg = Color.rgb(233, 233, 230), card = Color.rgb(246, 246, 243),
-            border = Color.rgb(216, 216, 210), text = Color.rgb(27, 27, 26),
-            secondary = Color.rgb(110, 110, 106), ink = Color.rgb(42, 42, 40),
-            onInk = Color.rgb(246, 246, 243)
+            night = false,
+            bg = Color.rgb(236, 236, 232), card = Color.rgb(250, 250, 247),
+            border = Color.rgb(222, 222, 216), text = Color.rgb(28, 28, 27),
+            secondary = Color.rgb(112, 112, 108), ink = Color.rgb(38, 38, 36),
+            onInk = Color.rgb(250, 250, 247), surfaceMuted = Color.rgb(238, 238, 233),
+            success = Color.rgb(74, 124, 78), warning = Color.rgb(154, 106, 42)
         )
     }
 
@@ -250,6 +358,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(root)
+        applyWindowTheme()
         if (lockEnabled() && keyguardSecure()) {
             showLocked()
             requestUnlock()
@@ -296,6 +405,15 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (infoPageOpen) {
+            val back = infoReturnAccount
+            infoPageOpen = false
+            infoReturnAccount = null
+            if (back != null && accounts.any { it.profileUuid == back.profileUuid }) {
+                openAccount(back)
+            } else showAccountList()
+            return
+        }
         val wv = webView
         if (currentAccount != null && wv != null && wv.parent != null) {
             if (wv.canGoBack()) wv.goBack() else showAccountList()
@@ -391,7 +509,11 @@ class MainActivity : Activity() {
                 if (label.isEmpty() || !uuidOk || !seenUuid.add(uuid) ||
                     !seenLabel.add(label.lowercase(Locale.ROOT))
                 ) continue
-                accounts.add(Account(label, uuid, o.optLong("last", 0L).coerceAtLeast(0L)))
+                val last = o.optLong("last", 0L).coerceAtLeast(0L)
+                val countDate = o.optString("open_count_date")
+                var count = o.optInt("open_count_today", 0).coerceAtLeast(0)
+                if (count == 0 && last > 0 && SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(last)) == SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) count = 1
+                accounts.add(Account(label, uuid, last, o.optString("avatar").ifBlank { null }, count, countDate, o.optBoolean("ever_entered_muse", last > 0)))
             }
         } catch (e: Exception) {
             // Metadata rusak total: mulai kosong. Profil WebView lama
@@ -413,7 +535,10 @@ class MainActivity : Activity() {
     private fun saveAccounts() {
         val arr = JSONArray()
         for (a in accounts) {
-            arr.put(JSONObject().put("label", a.label).put("uuid", a.profileUuid).put("last", a.lastOpened))
+            val obj = JSONObject().put("label", a.label).put("uuid", a.profileUuid).put("last", a.lastOpened)
+            a.avatar?.let { obj.put("avatar", it) }
+            obj.put("open_count_today", a.openCountToday).put("open_count_date", a.openCountDate).put("ever_entered_muse", a.everEnteredMuse)
+            arr.put(obj)
         }
         // commit, bukan apply: metadata kecil ini tidak boleh hilang
         // bila proses dimatikan sesaat sesudah perubahan.
@@ -428,41 +553,20 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------
 
     private fun showAccountList() {
+        infoPageOpen = false
+        maybeShowReleaseNotes()
         currentAccount = null
         webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         val pal = palette()
 
-        val layout = column(padding = 20).apply { setBackgroundColor(pal.bg) }
-
-        // Kepala layar: logo maskot + judul, bersih tanpa teks ramai.
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(4))
+        val layout = column(padding = 20).apply {
+            setBackgroundColor(pal.bg)
+            setPadding(dp(20), dp(8), dp(20), dp(28))
         }
-        header.addView(appIcon(dp(44)).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        })
-        val headerText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
-        }
-        headerText.addView(TextView(this).apply {
-            text = "Muse Agent"
-            textSize = 23f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(pal.text)
-        })
-        headerText.addView(TextView(this).apply {
-            text = "Pengalih akun muse.ai, profil terpisah"
-            textSize = 13f
-            setTextColor(pal.secondary)
-        })
-        header.addView(headerText)
-        layout.addView(header)
-        layout.addView(Spacer(dp(14)))
+        layout.addView(dashboardHeader())
 
         if (!multiProfileSupported()) {
+            layout.addView(Spacer(dp(16)))
             layout.addView(infoCard(
                 "HP ini tidak mendukung profil WebView terpisah (MULTI_PROFILE), " +
                     "jadi aplikasi menolak membuat akun. Tanpa profil terpisah, sesi " +
@@ -475,149 +579,36 @@ class MainActivity : Activity() {
         }
 
         if (accounts.isEmpty()) {
+            layout.addView(Spacer(dp(16)))
             layout.addView(infoCard(
-                "Belum ada akun. Tambahkan akun agen sekunder satu per satu " +
-                    "BUKAN akun utama. " +
+                "Belum ada akun. Tambahkan akun agen sekunder satu per satu. " +
                     "Akun utama tetap di aplikasi resmi."
             ))
-        }
+            layout.addView(primaryButton("+  Tambah akun") { askAddAccount() })
+        } else {
+            layout.addView(Spacer(dp(18)))
+            layout.addView(summaryCard())
 
-        if (accounts.isNotEmpty()) {
-            val staleCount = accounts.count {
-                it.lastOpened > 0 &&
-                    System.currentTimeMillis() - it.lastOpened > 3L * 86_400_000L
+            // Pengingat lembut kunci aplikasi (Tahap 6): kartu tenang
+            // yang bisa ditunda 3 hari, tidak memaksa.
+            if (!lockEnabled() && keyguardSecure() &&
+                System.currentTimeMillis() >
+                prefs.getLong("lock_reminder_snooze_until", 0L)
+            ) {
+                layout.addView(lockReminderCard())
             }
-            val neverCount = accounts.count { it.lastOpened <= 0L }
-            val openedTodayCount = accounts.count { openedToday(it) }
-            val summary = buildString {
-                append("${accounts.size} akun agen sekunder")
-                append(" • $openedTodayCount dari ${accounts.size} dibuka hari ini")
-                if (neverCount > 0) append(" • $neverCount belum pernah dibuka")
-                if (staleCount > 0) append(" • $staleCount belum diperiksa >3 hari")
+
+            layout.addView(sectionTitle("Akun agen"))
+            val accountsCard = cardLayout()
+            accounts.forEachIndexed { index, account ->
+                if (index > 0) accountsCard.addView(accountDivider())
+                accountsCard.addView(accountCard(account))
             }
-            layout.addView(TextView(this).apply {
-                text = summary
-                textSize = 13f
-                setTextColor(pal.secondary)
-                setPadding(dp(4), 0, dp(4), dp(10))
-            })
-            // Putaran pemeriksaan harian (Tahap 6): satu ketuk membuka
-            // akun yang paling lama belum dibuka hari ini, supaya
-            // memeriksa enam akun tidak perlu mengingat urutan.
-            // Ini hanya membuka akun pilihan pengguna; aplikasi tidak
-            // membuka akun sendiri dan tidak menghubungi muse.ai
-            // di latar belakang.
-            val nextToCheck = accounts.filter { !openedToday(it) }
-                .minByOrNull { it.lastOpened }
-            if (nextToCheck != null) {
-                layout.addView(primaryButton(
-                    "Periksa berikutnya: ${nextToCheck.label}"
-                ) { openAccount(nextToCheck) })
-            } else if (todayKey() !in observationCheckDays()) {
-                layout.addView(primaryButton(
-                    "Semua akun dibuka hari ini — tandai pengamatan"
-                ) { confirmMarkObservation() })
-            }
+            layout.addView(accountsCard)
+            layout.addView(softButton("+  Tambah akun") { askAddAccount() })
         }
 
-        // Pengingat lembut kunci aplikasi (Tahap 6): kunci masih mati
-        // padahal layar kunci HP aman. Ditampilkan sebagai kartu
-        // tenang yang bisa ditunda 3 hari, tidak memaksa dan tidak
-        // menghalangi pemakaian. Enam sesi agen di satu aplikasi
-        // memang lebih aman di belakang PIN/pola/biometrik.
-        if (accounts.isNotEmpty() && !lockEnabled() && keyguardSecure() &&
-            System.currentTimeMillis() >
-            prefs.getLong("lock_reminder_snooze_until", 0L)
-        ) {
-            layout.addView(lockReminderCard())
-        }
-
-        for (account in accounts) {
-            layout.addView(accountCard(account))
-        }
-
-        layout.addView(primaryButton("Tambah akun") { askAddAccount() })
-
-        // Pengaturan ringkas dalam satu kartu.
-        layout.addView(sectionTitle("Pengaturan"))
-        val settingsCard = cardLayout()
-        val lockRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-        }
-        val lockTexts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        lockTexts.addView(TextView(this).apply {
-            text = "Kunci aplikasi"
-            textSize = 16f
-            setTextColor(pal.text)
-        })
-        lockTexts.addView(TextView(this).apply {
-            text = "PIN/pola/biometrik layar kunci"
-            textSize = 13f
-            setTextColor(pal.secondary)
-        })
-        lockRow.addView(lockTexts)
-        lockRow.addView(Switch(this).apply {
-            isChecked = lockEnabled()
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("lock_enabled", checked).apply()
-                if (checked && !keyguardSecure()) {
-                    toast("Layar kunci HP belum aman. Atur PIN/pola di pengaturan HP dulu.")
-                }
-            }
-        })
-        settingsCard.addView(lockRow)
-        settingsCard.addView(divider())
-        val aboutRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            isClickable = true
-            isFocusable = true
-            foreground = ripple()
-            setOnClickListener { showAbout() }
-        }
-        aboutRow.addView(TextView(this).apply {
-            text = "Tentang"
-            textSize = 16f
-            setTextColor(pal.text)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        aboutRow.addView(TextView(this).apply {
-            text = "versi " + appVersion() + "  ›"
-            textSize = 13f
-            setTextColor(pal.secondary)
-        })
-        settingsCard.addView(aboutRow)
-        settingsCard.addView(divider())
-        settingsCard.addView(observationRow())
-        settingsCard.addView(divider())
-        settingsCard.addView(observationNoteRow())
-        settingsCard.addView(divider())
-        settingsCard.addView(settingsRow(
-            "Periksa kesiapan",
-            "Profil terpisah, WebView, kunci, dan masa pengamatan"
-        ) { showReadiness() })
-        settingsCard.addView(divider())
-        settingsCard.addView(settingsRow(
-            "Ringkasan kelulusan uji",
-            graduationSubtitle()
-        ) { showGraduation() })
-        settingsCard.addView(divider())
-        settingsCard.addView(settingsRow(
-            "Cadangan daftar akun",
-            "Simpan/pulihkan nama dan urutan akun, tanpa sesi login"
-        ) { showAccountBackup() })
-        settingsCard.addView(divider())
-        settingsCard.addView(settingsRow(
-            "Kriteria berhenti",
-            "Tanda untuk berhenti dan kembali ke aplikasi resmi"
-        ) { showStopCriteria() })
-        layout.addView(settingsCard)
+        addSettingsGroups(layout)
 
         if (!keyguardSecure()) {
             layout.addView(infoCard(
@@ -630,6 +621,357 @@ class MainActivity : Activity() {
         setRoot(scroll(layout))
     }
 
+    // Kepala dashboard: maskot dalam tile krem membulat, judul dan
+    // subjudul sejajar, chip versi di kanan. Hierarki satu pandangan.
+    private fun dashboardHeader(): View {
+        val pal = palette()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        val tile = FrameLayout(this).apply {
+            background = roundedBg(
+                if (pal.night) Color.rgb(43, 39, 35) else Color.rgb(255, 244, 239),
+                18, pal.border
+            )
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+        }
+        tile.addView(appIcon(dp(58)).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        })
+        header.addView(tile)
+        val headerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        headerText.addView(TextView(this).apply {
+            text = "Muse Agent"
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.text)
+            includeFontPadding = false
+        })
+        headerText.addView(TextView(this).apply {
+            text = "Pengalih akun muse.ai, profil terpisah"
+            textSize = 13f
+            setTextColor(pal.secondary)
+            setPadding(0, dp(4), 0, 0)
+            includeFontPadding = false
+        })
+        header.addView(headerText)
+        val headerBadges = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        headerBadges.addView(pill("v" + appVersion(), pal.surfaceMuted, pal.secondary))
+        val secure = lockEnabled() && keyguardSecure()
+        headerBadges.addView(pill(if (secure) "● Kunci menyala" else "○ Kunci mati",
+            if (secure) (if (pal.night) Color.rgb(38,54,40) else Color.rgb(226,238,226)) else (if (pal.night) Color.rgb(58,46,30) else Color.rgb(246,233,214)),
+            if (secure) pal.success else pal.warning).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        })
+        header.addView(headerBadges)
+        return header
+    }
+
+    // Kartu ringkasan hari ini: satu-satunya bidang gelap di dashboard,
+    // jadi mata langsung tahu keadaan semua akun. Indikator segmen per
+    // akun dan satu tombol tindakan berikutnya di dalamnya. Murni
+    // penanda lokal; aplikasi tidak membuka akun sendiri.
+    private fun summaryCard(): View {
+        val cream = Color.rgb(250, 250, 247)
+        val creamSoft = Color.argb(175, 250, 250, 247)
+        val openedTodayCount = accounts.count { openedToday(it) }
+        val staleCount = accounts.count {
+            it.lastOpened > 0 &&
+                System.currentTimeMillis() - it.lastOpened > 3L * 86_400_000L
+        }
+        val neverCount = accounts.count { it.lastOpened <= 0L }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(43, 43, 41), Color.rgb(64, 64, 60))
+            ).apply { cornerRadius = dp(24).toFloat() }
+            clipToOutline = true
+            elevation = dp(2).toFloat()
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(TextView(this).apply {
+            text = "RINGKASAN HARI INI"
+            textSize = 11.5f
+            letterSpacing = 0.14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(creamSoft)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        })
+        topRow.addView(TextView(this).apply {
+            text = "${accounts.size} akun agen"
+            textSize = 12f
+            setTextColor(creamSoft)
+            includeFontPadding = false
+        })
+        card.addView(topRow)
+        card.addView(TextView(this).apply {
+            text = "$openedTodayCount dari ${accounts.size} akun dibuka"
+            textSize = 23f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(cream)
+            includeFontPadding = false
+            setPadding(0, dp(10), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = when {
+                staleCount > 0 ->
+                    "$staleCount akun belum diperiksa lebih dari 3 hari"
+                neverCount > 0 ->
+                    "$neverCount akun belum pernah dibuka"
+                openedTodayCount == accounts.size ->
+                    "Semua akun sudah dibuka hari ini."
+                else ->
+                    "${accounts.size - openedTodayCount} akun belum dibuka hari ini."
+            }
+            textSize = 13f
+            setTextColor(creamSoft)
+            setPadding(0, dp(5), 0, 0)
+            includeFontPadding = false
+        })
+val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.coerceAtLeast(1) else 0 }
+        val attention = staleCount + neverCount
+        card.addView(TextView(this).apply {
+            text = buildString {
+                append("Total dibuka hari ini: ").append(totalOpensToday).append(" kali")
+                if (attention > 0) append("  •  ").append(attention).append(" perlu perhatian")
+                if (accounts.isNotEmpty() && accounts.all { it.lastOpened > 0 }) {
+                    append("\nTerakhir semua akun dibuka: ")
+                    append(formatLastOpened(accounts.minOf { it.lastOpened }))
+                }
+            }
+            textSize = 12.5f; setTextColor(creamSoft); setLineSpacing(0f,1.25f)
+            setPadding(0, dp(7), 0, 0); includeFontPadding = false
+        })
+        // Indikator segmen: satu segmen per akun, terang bila sudah
+        // dibuka hari ini.
+        val segments = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(16), 0, 0)
+        }
+        accounts.forEachIndexed { index, account ->
+            segments.addView(View(this).apply {
+                background = roundedBg(
+                    if (openedToday(account)) cream
+                    else Color.argb(64, 250, 250, 247), 3
+                )
+                layoutParams = LinearLayout.LayoutParams(0, dp(5), 1f).apply {
+                    if (index < accounts.size - 1) rightMargin = dp(6)
+                }
+            })
+        }
+        card.addView(segments)
+
+        // Putaran pemeriksaan harian (Tahap 6): satu ketuk membuka
+        // akun yang paling lama belum dibuka hari ini. Bila semua
+        // sudah dibuka dan pengamatan belum ditandai, tombolnya
+        // menjadi ajakan menandai, tetap lewat dialog konfirmasi.
+        val nextToCheck = accounts.filter { !openedToday(it) }
+            .minByOrNull { it.lastOpened }
+        when {
+            nextToCheck != null -> card.addView(summaryButton(
+                "Periksa berikutnya: ${nextToCheck.label}"
+            ) { openAccount(nextToCheck) })
+            todayKey() !in observationCheckDays() -> card.addView(summaryButton(
+                "Tandai pengamatan hari ini"
+            ) { confirmMarkObservation() })
+        }
+        return card
+    }
+
+    private fun summaryButton(text: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.rgb(38, 38, 36))
+            background = roundedBg(Color.rgb(250, 250, 247), 14)
+            stateListAnimator = null
+            minHeight = dp(48)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(16) }
+        }
+    }
+
+    // Pengaturan terkelompok menurut maksudnya, bukan satu daftar
+    // panjang: keamanan, pengamatan dan uji, aplikasi dan data.
+    private fun addSettingsGroups(layout: LinearLayout) {
+        val pal = palette()
+
+        layout.addView(sectionTitle("Keamanan"))
+        val securityCard = cardLayout()
+        val lockRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+        }
+        val lockTexts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        lockTexts.addView(TextView(this).apply {
+            text = "Kunci aplikasi"
+            textSize = 15.5f
+            setTextColor(pal.text)
+            includeFontPadding = false
+        })
+        lockTexts.addView(TextView(this).apply {
+            text = "PIN/pola/biometrik layar kunci"
+            textSize = 12.5f
+            setTextColor(pal.secondary)
+            setPadding(0, dp(3), 0, 0)
+            includeFontPadding = false
+        })
+        lockRow.addView(lockTexts)
+        lockRow.addView(Switch(this).apply {
+            isChecked = lockEnabled()
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(pal.onInk, pal.secondary)
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(pal.ink, pal.surfaceMuted)
+            )
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("lock_enabled", checked).apply()
+                if (checked && !keyguardSecure()) {
+                    toast("Layar kunci HP belum aman. Atur PIN/pola di pengaturan HP dulu.")
+                }
+            }
+        })
+        securityCard.addView(lockRow)
+        layout.addView(securityCard)
+
+        if (!graduationPassed()) {
+            layout.addView(sectionTitle("Pengamatan & uji"))
+            val observationCard = cardLayout()
+            observationCard.addView(observationSummaryRow())
+            observationCard.addView(divider())
+            observationCard.addView(settingsRow(
+                "Ringkasan kelulusan uji", graduationSubtitle()
+            ) { showGraduation() })
+            layout.addView(observationCard)
+        }
+
+        layout.addView(sectionTitle("Aplikasi & data"))
+        val appCard = cardLayout()
+        appCard.addView(settingsRow("Mode tampilan", themeModeLabel()) { askThemeMode() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Tentang", "Muse Agent versi " + appVersion()) { showAbout() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Privasi", "Data lokal, tanpa pelacak, izin hanya internet") { showPrivacy() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Bantuan", "Tambah akun, login kode, avatar, dan hapus profil") { showHelp() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Catatan rilis", "Yang baru di versi " + appVersion()) { showReleaseNotes(false) })
+        appCard.addView(divider())
+        appCard.addView(settingsRow(
+            "Cadangan daftar akun",
+            "Simpan/pulihkan nama dan urutan akun, tanpa sesi login dan tanpa avatar"
+        ) { showAccountBackup() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Periksa kesiapan", "Profil terpisah, WebView, kunci, dan pengamatan") { showReadiness() })
+        appCard.addView(divider())
+        appCard.addView(settingsRow("Diagnostik", "Host dan kode error lokal saja") { showDiagnostics() })
+        if (graduationPassed()) {
+            appCard.addView(divider())
+            appCard.addView(settingsRow("Ringkasan kelulusan uji", graduationSubtitle()) { showGraduation() })
+        }
+        appCard.addView(divider())
+        appCard.addView(settingsRow(
+            "Kriteria berhenti",
+            "Tanda untuk berhenti dan kembali ke aplikasi resmi"
+        ) { showStopCriteria() })
+        layout.addView(appCard)
+    }
+
+    // Latar membulat seragam untuk tile, chip, dan tombol lembut.
+    private fun roundedBg(color: Int, radiusDp: Int, strokeColor: Int? = null):
+        GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
+        }
+
+    // Chip kecil membulat penuh: versi, status akun.
+    private fun pill(text: String, bg: Int, fg: Int): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(fg)
+            background = roundedBg(bg, 999)
+            includeFontPadding = false
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+    }
+
+    // Tombol sekunder proporsional: bidang kartu, garis tipis, teks
+    // tinta. Untuk tindakan pendukung seperti Tambah akun, supaya
+    // tidak bersaing dengan kartu ringkasan.
+    private fun softButton(text: String, onClick: () -> Unit): Button {
+        val pal = palette()
+        return Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 15.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.text)
+            background = roundedBg(pal.card, 16, pal.border)
+            stateListAnimator = null
+            minHeight = dp(54)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2); bottomMargin = dp(4) }
+        }
+    }
+
+    private fun accountDivider(): View {
+        val pal = palette()
+        return View(this).apply {
+            setBackgroundColor(pal.border)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply { leftMargin = dp(78); rightMargin = dp(16) }
+        }
+    }
 
     // Baris pengaturan yang bisa diketuk: judul + keterangan kecil.
     private fun settingsRow(title: String, subtitle: String, onClick: () -> Unit): View {
@@ -637,7 +979,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setPadding(dp(16), dp(13), dp(12), dp(13))
             isClickable = true
             isFocusable = true
             foreground = ripple()
@@ -649,19 +991,26 @@ class MainActivity : Activity() {
         }
         texts.addView(TextView(this).apply {
             text = title
-            textSize = 16f
+            textSize = 15.5f
             setTextColor(pal.text)
+            includeFontPadding = false
         })
         texts.addView(TextView(this).apply {
             text = subtitle
-            textSize = 13f
+            textSize = 12.5f
             setTextColor(pal.secondary)
+            setLineSpacing(0f, 1.2f)
+            setPadding(0, dp(3), dp(8), 0)
+            includeFontPadding = false
         })
         row.addView(texts)
         row.addView(TextView(this).apply {
             text = "›"
-            textSize = 18f
+            textSize = 20f
             setTextColor(pal.secondary)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(32))
         })
         return row
     }
@@ -670,6 +1019,49 @@ class MainActivity : Activity() {
     // pemakaian normal sesudah akun selebihnya ditambah satu per satu.
     // Penanda ini murni lokal (tanggal mulai di SharedPreferences),
     // tidak menghubungi muse.ai dan bukan polling.
+    private fun themeModeLabel(): String = when (themeMode()) {
+        "light" -> "Terang"; "dark" -> "Gelap"; else -> "Ikuti sistem"
+    }
+
+    private fun askThemeMode() {
+        val labels = arrayOf("Ikuti sistem", "Terang", "Gelap")
+        val values = arrayOf("system", "light", "dark")
+        val checked = values.indexOf(themeMode()).coerceAtLeast(0)
+        dialogBuilder().setTitle("Mode tampilan")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                prefs.edit().putString("theme_mode", values[which]).apply()
+                dialog.dismiss(); applyWindowTheme(); showAccountList()
+            }
+            .setNegativeButton("Batal", null).showStyled()
+    }
+
+    private fun observationSummaryRow(): View {
+        val start = prefs.getLong("observation_start", 0L)
+        val marked = observationCheckDays().size
+        val subtitle = if (start <= 0L) "Belum dimulai • ketuk untuk mulai ±7 hari"
+            else "Hari ke-${observationDay()} dari ±7 • $marked hari ditandai" +
+                if (todayKey() in observationCheckDays()) " • hari ini diperiksa" else " • hari ini belum ditandai"
+        return settingsRow("Masa pengamatan", subtitle) { showObservationActions() }
+    }
+
+    private fun showObservationActions() {
+        val start = prefs.getLong("observation_start", 0L)
+        val message = if (start <= 0L)
+            "Masa pengamatan ±7 hari belum dimulai. Pakai aplikasi secara wajar, tambah akun satu per satu, dan tandai hari sesudah memeriksa sesi."
+        else "Hari ke-${observationDay()} dari ±7, mulai ${formatLastOpened(start)}. ${observationCheckDays().size} hari ditandai. Perhatikan verifikasi berulang, sesi berakhir sendiri, atau tanda pembatasan. Muse Switcher jangan dihapus sampai lolos."
+        dialogBuilder().setTitle("Masa pengamatan").setMessage(message)
+            .setPositiveButton(if (start <= 0L) "Mulai" else "Tandai hari ini") { _, _ ->
+                if (start <= 0L) {
+                    prefs.edit().putLong("observation_start", System.currentTimeMillis()).apply()
+                    toast("Masa pengamatan dimulai."); showAccountList()
+                } else confirmMarkObservation()
+            }
+            .setNeutralButton(if (start <= 0L) null else "Ulangi hitungan") { _, _ ->
+                prefs.edit().putLong("observation_start", System.currentTimeMillis()).apply(); showAccountList()
+            }
+            .setNegativeButton("Tutup", null).showStyled()
+    }
+
     private fun observationRow(): View {
         val start = prefs.getLong("observation_start", 0L)
         return if (start <= 0L) {
@@ -693,7 +1085,7 @@ class MainActivity : Activity() {
                     ". Nilai hasilnya; Muse Switcher boleh dihapus bila lolos"
             }
             settingsRow("Masa pengamatan Tahap 3", subtitle) {
-                AlertDialog.Builder(this)
+                dialogBuilder()
                     .setTitle("Masa pengamatan Tahap 3")
                     .setMessage(
                         "Selama ±7 hari pemakaian normal, perhatikan: " +
@@ -710,12 +1102,12 @@ class MainActivity : Activity() {
                             .apply()
                         showAccountList()
                     }
-                    .show()
+                    .showStyled()
             }
         }
     }
 
-    // Catatan pengamatan harian (Tahap 5): pengguna menandai hari ia
+    // Catatan pengamatan harian: pengguna menandai hari ia
     // sudah memeriksa akun-akunnya selama masa pengamatan Tahap 3.
     // Murni catatan lokal tanggal; aplikasi tidak menghubungi
     // muse.ai, tidak membuka akun, dan tidak polling.
@@ -752,7 +1144,7 @@ class MainActivity : Activity() {
             setTextColor(pal.text)
         })
         texts.addView(TextView(this).apply {
-            text = "Sesi agen ada di aplikasi ini. Menyalakan kunci " +
+            text = "Enam sesi agen ada di aplikasi ini. Menyalakan kunci " +
                 "melindunginya dengan PIN/pola/biometrik layar kunci HP " +
                 "bila HP berpindah tangan. Tidak wajib sekarang."
             textSize = 13f
@@ -810,7 +1202,7 @@ class MainActivity : Activity() {
     private fun confirmMarkObservation() {
         val started = prefs.getLong("observation_start", 0L) > 0L
         val alreadyToday = todayKey() in observationCheckDays()
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Catatan pengamatan")
             .setMessage(
                 "Tandai hari ini bila akun-akun sudah diperiksa: sesi " +
@@ -841,7 +1233,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton(if (alreadyToday) null else "Batal", null)
-            .show()
+            .showStyled()
     }
 
     private fun markObservationChecked(): Boolean {
@@ -971,24 +1363,24 @@ class MainActivity : Activity() {
                 )
             }
         }
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Ringkasan kelulusan uji")
             .setMessage(text)
             .setPositiveButton("Salin ringkasan") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("kelulusan", text))
-                toast("Ringkasan kelulusan tersalin. Tempel ke chat untuk laporan.")
+                toast("Ringkasan kelulusan tersalin. Tempel ke chat.")
             }
             .setNeutralButton("Tandai uji manual") { _, _ -> askManualChecks() }
             .setNegativeButton("Tutup", null)
-            .show()
+            .showStyled()
     }
 
     private fun askManualChecks() {
         val labels = manualChecks.map { it.second }.toTypedArray()
         val checked = manualChecks.map { manualCheckDone(it.first) }
             .toBooleanArray()
-        AlertDialog.Builder(this)
+        dialogBuilder()
             // Tanpa setMessage: dialog pilihan jamak Android tidak
             // menampilkan pesan dan daftar sekaligus. Judulnya yang
             // mengingatkan supaya hanya mencentang yang sudah dicoba.
@@ -1006,7 +1398,7 @@ class MainActivity : Activity() {
                 showGraduation()
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .showStyled()
     }
 
     // Panel periksa kesiapan (Tahap 5): ringkasan keadaan lokal untuk
@@ -1067,22 +1459,22 @@ class MainActivity : Activity() {
             append("Kelulusan uji: ").append(graduationSubtitle()).append("\n")
             append("Izin aplikasi: ").append(permissions)
         }
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Periksa kesiapan")
             .setMessage(text)
             .setPositiveButton("Salin ringkasan") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("kesiapan", text))
-                toast("Ringkasan kesiapan tersalin. Tempel ke chat untuk laporan.")
+                toast("Ringkasan kesiapan tersalin. Tempel ke chat.")
             }
             .setNegativeButton("Tutup", null)
-            .show()
+            .showStyled()
     }
 
     // Kriteria berhenti (rencana v2 Bagian 10), diringkas di dalam
     // aplikasi supaya keputusan berhenti diambil dari bukti.
     private fun showStopCriteria() {
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Kriteria berhenti")
             .setMessage(
                 "Berhenti memakai aplikasi ini untuk akun yang terdampak, " +
@@ -1099,12 +1491,12 @@ class MainActivity : Activity() {
                     "impor cookie, proxy, broadcast, polling)."
             )
             .setPositiveButton("Tutup", null)
-            .show()
+            .showStyled()
     }
 
-    // Penanda terakhir dibuka relatif + penanda akun lama tidak
-    // diperiksa (pengganti notifikasi yang jujur, rencana v2 Bagian
-    // 2.3): data lokal saja, bukan status dari server.
+    // Penanda terakhir dibuka relatif. Status hari ini / perlu
+    // diperiksa ditampilkan sebagai chip di baris akun, jadi teks
+    // ini cukup waktu relatifnya saja, tidak berulang.
     private fun lastOpenedText(time: Long): String {
         if (time <= 0L) return "Belum pernah dibuka"
         val diff = System.currentTimeMillis() - time
@@ -1114,22 +1506,20 @@ class MainActivity : Activity() {
             diff < 86_400_000L -> "${diff / 3_600_000L} jam lalu"
             else -> "${diff / 86_400_000L} hari lalu"
         }
-        val stale = if (diff > 3L * 86_400_000L) " • belum diperiksa >3 hari" else ""
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            .format(Date(time)) == todayKey()
-        val todayMark = if (today) " • sudah dibuka hari ini" else ""
-        return "Terakhir dibuka: $rel$todayMark$stale"
+        return "Terakhir dibuka $rel"
     }
 
     // Keterangan tidak resmi: kecil, di bawah, tidak mengganggu.
     private fun footerNote(): TextView {
         val pal = palette()
         return TextView(this).apply {
-            text = "Aplikasi pribadi tidak resmi. Tidak terafiliasi dengan Muse."
-            textSize = 12f
+            text = "Muse Agent v" + appVersion() +
+                "  •  Aplikasi pribadi tidak resmi.\nTidak terafiliasi dengan Muse."
+            textSize = 11.5f
             setTextColor(pal.secondary)
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(18), dp(24), dp(10))
+            setLineSpacing(0f, 1.3f)
+            setPadding(dp(24), dp(20), dp(24), dp(6))
         }
     }
 
@@ -1137,13 +1527,9 @@ class MainActivity : Activity() {
         val pal = palette()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(pal.card)
-                setStroke(dp(1), pal.border)
-            }
+            background = roundedBg(pal.card, 22, pal.border)
             clipToOutline = true
+            elevation = dp(1).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) }
@@ -1169,7 +1555,7 @@ class MainActivity : Activity() {
             setBackgroundColor(pal.border)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-            ).apply { leftMargin = dp(18); rightMargin = dp(18) }
+            ).apply { leftMargin = dp(16); rightMargin = dp(16) }
         }
     }
 
@@ -1209,15 +1595,207 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(size, size)
     }
 
-    // Kartu akun bersih: ketuk langsung membuka, menu titik tiga / tekan
-    // lama untuk Ganti nama dan Hapus. Tanpa deretan tombol ramai.
+    // Avatar per agen (Tahap 8): gambar bawaan digambar lokal oleh
+    // aplikasi atau gambar galeri yang diperkecil dan disimpan hanya
+    // di penyimpanan internal. Tidak diunggah, tidak ikut cadangan
+    // daftar akun, dan tidak mengubah foto profil akun Muse.
+    private data class DefaultAvatar(val key: String, val name: String, val bg: Int, val body: Int, val accent: Int, val kind: String)
+    private val defaultAvatars = listOf(
+        // Dua belas pilihan generik yang digambar lokal oleh
+        // aplikasi. Repo publik tidak membundel gambar avatar
+        // pribadi siapa pun; pengguna memilih sendiri per akun
+        // atau memakai gambar dari galeri HP-nya.
+        DefaultAvatar("drop", "Tetes air", Color.rgb(214,242,246), Color.rgb(64,178,199), Color.rgb(24,105,128), "drop"),
+        DefaultAvatar("book", "Buku", Color.rgb(237,228,246), Color.rgb(124,82,155), Color.rgb(78,48,105), "book"),
+        DefaultAvatar("star", "Bintang", Color.rgb(228,234,242), Color.rgb(245,145,55), Color.rgb(70,92,120), "star"),
+        DefaultAvatar("fox", "Rubah", Color.rgb(250,231,218), Color.rgb(232,124,58), Color.rgb(150,72,32), "fox"),
+        DefaultAvatar("bear", "Beruang", Color.rgb(252,240,205), Color.rgb(242,183,64), Color.rgb(196,48,42), "bear"),
+        DefaultAvatar("compass", "Kompas", Color.rgb(224,234,243), Color.rgb(96,128,158), Color.rgb(28,140,140), "compass"),
+        DefaultAvatar("mascot", "Maskot krem", Color.rgb(255,244,239), Color.rgb(216,190,160), Color.rgb(122,92,64), "mascot"),
+        DefaultAvatar("chat", "Gelembung chat", Color.rgb(226,238,226), Color.rgb(116,171,122), Color.rgb(64,112,70), "chat"),
+        DefaultAvatar("moon", "Bulan tenang", Color.rgb(232,228,244), Color.rgb(150,140,196), Color.rgb(90,80,138), "moon"),
+        DefaultAvatar("leaf", "Daun segar", Color.rgb(224,240,220), Color.rgb(124,184,116), Color.rgb(66,116,60), "leaf"),
+        DefaultAvatar("rocket", "Roket kecil", Color.rgb(246,226,220), Color.rgb(216,116,104), Color.rgb(138,64,54), "rocket"),
+        DefaultAvatar("owl", "Burung hantu", Color.rgb(238,230,218), Color.rgb(168,140,104), Color.rgb(102,80,54), "owl")
+    )
+
+    // Bitmap avatar bawaan: semua pilihan generik digambar lokal
+    // oleh aplikasi, tanpa berkas gambar pribadi yang dibundel.
+    private fun defaultAvatarBitmap(a: DefaultAvatar, size: Int): Bitmap =
+        drawDefaultAvatar(a, size)
+
+    private fun effectiveAvatar(account: Account): String? = when {
+        account.avatar == "none" -> null
+        !account.avatar.isNullOrBlank() -> account.avatar
+        else -> null
+    }
+
+    private fun avatarFile(account: Account): File =
+        File(File(filesDir, "avatars"), account.profileUuid + ".png")
+
+    private fun avatarBitmap(account: Account): Bitmap? {
+        val eff = effectiveAvatar(account) ?: return null
+        if (eff == "custom") {
+            val f = avatarFile(account)
+            if (!f.isFile) return null
+            return try { BitmapFactory.decodeFile(f.absolutePath) } catch (e: Exception) { null }
+        }
+        if (eff.startsWith("default:")) {
+            val key = eff.removePrefix("default:")
+            return defaultAvatars.firstOrNull { it.key == key }?.let { defaultAvatarBitmap(it, 192) }
+        }
+        return null
+    }
+
+    private fun drawDefaultAvatar(a: DefaultAvatar, size: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = a.bg; c.drawCircle(size/2f, size/2f, size/2f, paint)
+        paint.color = a.body
+        val cx = size/2f; val cy = size/2f
+        when (a.kind) {
+            "drop" -> { val path = Path(); path.moveTo(cx, size*0.16f); path.cubicTo(size*0.72f,size*0.48f,size*0.78f,size*0.62f,size*0.70f,size*0.76f); path.cubicTo(size*0.60f,size*0.90f,size*0.40f,size*0.90f,size*0.30f,size*0.76f); path.cubicTo(size*0.22f,size*0.62f,size*0.28f,size*0.48f,cx,size*0.16f); c.drawPath(path,paint) }
+            "book" -> { c.drawRoundRect(RectF(size*.24f,size*.24f,size*.76f,size*.78f),size*.06f,size*.06f,paint); paint.color=Color.WHITE; c.drawRoundRect(RectF(size*.32f,size*.32f,size*.68f,size*.70f),size*.04f,size*.04f,paint); paint.color=a.accent; c.drawRect(cx-size*.015f,size*.32f,cx+size*.015f,size*.70f,paint) }
+            "star" -> { val path=Path(); for(i in 0 until 10){ val r=if(i%2==0)size*.34f else size*.15f; val ang=Math.PI/2+i*Math.PI/5; val x=cx+(r*Math.cos(ang)).toFloat(); val y=cy-(r*Math.sin(ang)).toFloat(); if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}; path.close(); c.drawPath(path,paint) }
+            "fox" -> { val path=Path(); path.moveTo(size*.24f,size*.22f); path.lineTo(size*.42f,size*.36f); path.lineTo(size*.58f,size*.36f); path.lineTo(size*.76f,size*.22f); path.lineTo(size*.72f,size*.58f); path.lineTo(cx,size*.84f); path.lineTo(size*.28f,size*.58f); path.close(); c.drawPath(path,paint); paint.color=Color.WHITE; c.drawCircle(cx,size*.68f,size*.15f,paint) }
+            "bear", "owl" -> { c.drawCircle(size*.30f,size*.30f,size*.14f,paint); c.drawCircle(size*.70f,size*.30f,size*.14f,paint); c.drawCircle(cx,cy,size*.32f,paint); paint.color=Color.rgb(255,248,232); c.drawOval(RectF(size*.34f,size*.46f,size*.66f,size*.78f),paint) }
+            "compass" -> { c.drawCircle(cx,cy,size*.34f,paint); paint.color=Color.WHITE; c.drawCircle(cx,cy,size*.27f,paint); paint.color=a.accent; val path=Path(); path.moveTo(cx,size*.28f); path.lineTo(size*.60f,cy); path.lineTo(cx,size*.72f); path.lineTo(size*.40f,cy); path.close(); c.drawPath(path,paint) }
+            "chat" -> { c.drawRoundRect(RectF(size*.20f,size*.26f,size*.80f,size*.68f),size*.16f,size*.16f,paint); val path=Path(); path.moveTo(size*.36f,size*.66f); path.lineTo(size*.34f,size*.84f); path.lineTo(size*.54f,size*.68f); path.close(); c.drawPath(path,paint); paint.color=Color.WHITE; listOf(.38f,.50f,.62f).forEach{c.drawCircle(size*it,size*.47f,size*.035f,paint)} }
+            "moon" -> { c.drawCircle(cx,cy,size*.32f,paint); paint.color=a.bg; c.drawCircle(size*.62f,size*.40f,size*.27f,paint) }
+            "leaf" -> { val path=Path(); path.moveTo(size*.28f,size*.76f); path.cubicTo(size*.24f,size*.38f,size*.50f,size*.22f,size*.78f,size*.22f); path.cubicTo(size*.78f,size*.56f,size*.58f,size*.78f,size*.28f,size*.76f); c.drawPath(path,paint); paint.color=a.accent; paint.strokeWidth=size*.035f; paint.style=Paint.Style.STROKE; c.drawLine(size*.30f,size*.74f,size*.72f,size*.30f,paint); paint.style=Paint.Style.FILL }
+            "rocket" -> { c.drawOval(RectF(size*.36f,size*.16f,size*.64f,size*.72f),paint); paint.color=a.accent; c.drawCircle(cx,size*.40f,size*.09f,paint); val path=Path(); path.moveTo(size*.38f,size*.62f); path.lineTo(size*.22f,size*.82f); path.lineTo(size*.42f,size*.76f); path.moveTo(size*.62f,size*.62f); path.lineTo(size*.78f,size*.82f); path.lineTo(size*.58f,size*.76f); c.drawPath(path,paint) }
+            else -> { c.drawRoundRect(RectF(size*.27f,size*.18f,size*.73f,size*.84f),size*.24f,size*.24f,paint); paint.color=Color.rgb(255,250,240); c.drawOval(RectF(size*.34f,size*.34f,size*.66f,size*.62f),paint) }
+        }
+        if (a.kind !in listOf("book","compass","chat","moon","leaf","rocket","star")) {
+            paint.color = Color.rgb(48,40,34)
+            c.drawCircle(size*.42f,size*.50f,size*.032f,paint); c.drawCircle(size*.58f,size*.50f,size*.032f,paint)
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=size*.028f; paint.strokeCap=Paint.Cap.ROUND
+            c.drawArc(RectF(size*.43f,size*.50f,size*.57f,size*.64f),15f,150f,false,paint); paint.style=Paint.Style.FILL
+            paint.color=Color.argb(150,244,160,160); c.drawCircle(size*.36f,size*.58f,size*.045f,paint); c.drawCircle(size*.64f,size*.58f,size*.045f,paint)
+        }
+        return bmp
+    }
+
+    private fun circularAvatarView(account: Account, sizeDp: Int): View {
+        val bmp = avatarBitmap(account)
+        if (bmp == null) {
+            val (bg, fg) = avatarColors(account.label)
+            return TextView(this).apply {
+                text = account.label.trim().firstOrNull()?.uppercase() ?: "?"
+                textSize = (sizeDp * 0.38f); gravity = Gravity.CENTER; includeFontPadding=false
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(fg)
+                background = GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(bg) }
+                layoutParams = FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+                contentDescription = "Avatar " + account.label
+            }
+        }
+        return ImageView(this).apply {
+            setImageBitmap(bmp); scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0,0,view.width,view.height)
+                }
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            contentDescription = "Avatar " + account.label
+        }
+    }
+
+    private fun askAvatar(account: Account) {
+        val pal = palette()
+        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
+        content.addView(TextView(this).apply {
+            text="Pilih salah satu dari 12 gambar bawaan generik, atau ambil dari galeri bila mau; gambar hanya tersimpan lokal di HP ini, tidak diunggah dan tidak ikut cadangan daftar akun."
+            textSize=13f; setTextColor(pal.secondary); setLineSpacing(0f,1.25f); setPadding(0,0,0,dp(12))
+        })
+        val grid = GridLayout(this).apply { columnCount=4 }
+        val dialogRef = arrayOfNulls<AlertDialog>(1)
+        for (a in defaultAvatars) {
+            val cell = LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4),dp(6),dp(4),dp(6)); isClickable=true; isFocusable=true; foreground=ripple()
+                setOnClickListener {
+                    account.avatar = "default:${a.key}"; saveAccounts(); dialogRef[0]?.dismiss()
+                    toast("Avatar ${account.label} diganti: ${a.name}."); showAccountList()
+                }
+            }
+            cell.addView(ImageView(this).apply {
+                setImageBitmap(defaultAvatarBitmap(a,160)); scaleType=ImageView.ScaleType.CENTER_CROP; clipToOutline=true
+                outlineProvider=object:android.view.ViewOutlineProvider(){override fun getOutline(v:View,o:android.graphics.Outline){o.setOval(0,0,v.width,v.height)}}
+                layoutParams=LinearLayout.LayoutParams(dp(56),dp(56)); contentDescription=a.name
+            })
+            cell.addView(TextView(this).apply { text=a.name; textSize=10.5f; gravity=Gravity.CENTER; setTextColor(pal.secondary); maxLines=2; setPadding(0,dp(4),0,0) })
+            grid.addView(cell)
+        }
+        content.addView(grid)
+        val dialog = dialogBuilder().setTitle("Gambar ${account.label}")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Pilih dari galeri") { _, _ -> startAvatarPicker(account) }
+            .setNeutralButton("Hapus gambar") { _, _ -> removeAvatar(account) }
+            .setNegativeButton("Batal", null).create()
+        dialogRef[0]=dialog; dialog.setOnShowListener { styleDialog(dialog) }; dialog.show()
+    }
+
+    private fun startAvatarPicker(account: Account) {
+        pendingAvatarAccountUuid = account.profileUuid
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type="image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, REQ_AVATAR_IMAGE) }
+        catch (e: Exception) { pendingAvatarAccountUuid=null; toast("Pemilih gambar tidak tersedia.") }
+    }
+
+    private fun removeAvatar(account: Account) {
+        try { avatarFile(account).delete() } catch (e: Exception) { }
+        account.avatar = "none"; saveAccounts(); toast("Gambar ${account.label} dihapus, kembali ke inisial."); showAccountList()
+    }
+
+    private fun saveCustomAvatar(account: Account, source: Uri) {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it,null,bounds) }
+                ?: throw Exception("gambar tidak bisa dibuka")
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw Exception("berkas bukan gambar")
+            var sample=1
+            while (bounds.outWidth/sample > 512 || bounds.outHeight/sample > 512) sample*=2
+            val opts=BitmapFactory.Options().apply { inSampleSize=sample }
+            var bmp = contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it,null,opts) }
+                ?: throw Exception("gambar tidak bisa dibaca")
+            // Orientasi EXIF bila ada, supaya foto potret tidak miring.
+            try {
+                val exif = contentResolver.openInputStream(source)?.use { android.media.ExifInterface(it) }
+                val orientation = exif?.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+                val degrees = when(orientation){ android.media.ExifInterface.ORIENTATION_ROTATE_90->90f; android.media.ExifInterface.ORIENTATION_ROTATE_180->180f; android.media.ExifInterface.ORIENTATION_ROTATE_270->270f; else->0f }
+                if (degrees != 0f) {
+                    val matrix=Matrix().apply{postRotate(degrees)}
+                    bmp=Bitmap.createBitmap(bmp,0,0,bmp.width,bmp.height,matrix,true)
+                }
+            } catch (e: Exception) { }
+            val side=minOf(bmp.width,bmp.height)
+            val cropped=Bitmap.createBitmap(bmp,(bmp.width-side)/2,(bmp.height-side)/2,side,side)
+            val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
+            val dir=File(filesDir,"avatars"); if(!dir.exists()) dir.mkdirs()
+            FileOutputStream(avatarFile(account)).use { scaled.compress(Bitmap.CompressFormat.PNG,100,it) }
+            account.avatar="custom"; saveAccounts()
+            toast("Avatar ${account.label} tersimpan lokal."); showAccountList()
+        } catch (e: Exception) {
+            toast("Gambar tidak bisa dipakai (${e.message}). Avatar tidak diubah.")
+        }
+    }
+
+
+    // Baris akun dalam satu kartu terkelompok: avatar pastel lembut
+    // berbeda per akun, titik status, chip status, ketuk langsung
+    // membuka, menu titik tiga / tekan lama untuk tindakan lain.
     private fun accountCard(account: Account): View {
         val pal = palette()
-        val card = cardLayout()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(8), dp(16))
+            setPadding(dp(16), dp(14), dp(6), dp(14))
             isClickable = true
             isFocusable = true
             foreground = ripple()
@@ -1225,44 +1803,127 @@ class MainActivity : Activity() {
             setOnClickListener { openAccount(account) }
             setOnLongClickListener { showAccountMenu(this, account); true }
         }
-        // Lingkaran inisial nama, monokrom.
-        row.addView(TextView(this).apply {
-            text = account.label.trim().firstOrNull()?.uppercase() ?: "?"
-            textSize = 19f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(pal.onInk)
-            gravity = Gravity.CENTER
+        val avatarFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        }
+        avatarFrame.addView(circularAvatarView(account, 46))
+        // Titik status: hijau lembut bila sudah dibuka hari ini,
+        // abu-abu bila belum. Penanda lokal saja.
+        avatarFrame.addView(View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(pal.ink)
+                setColor(
+                    if (openedToday(account)) pal.success
+                    else if (pal.night) Color.rgb(96, 96, 92)
+                    else Color.rgb(190, 190, 182)
+                )
+                setStroke(dp(2), pal.card)
             }
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            layoutParams = FrameLayout.LayoutParams(dp(13), dp(13)).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+            }
         })
+        row.addView(avatarFrame)
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, dp(4), 0)
+            setPadding(dp(14), 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         texts.addView(TextView(this).apply {
             text = account.label
-            textSize = 20f
+            textSize = 17f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(pal.text)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
         })
         texts.addView(TextView(this).apply {
-            text = lastOpenedText(account.lastOpened)
-            textSize = 13f
+            text = buildString {
+                append(lastOpenedText(account.lastOpened))
+                append(" • ")
+                append(if (openedToday(account)) "${account.openCountToday.coerceAtLeast(1)}× hari ini" else "belum dibuka hari ini")
+                append(" • ")
+                append(if (account.everEnteredMuse) "pernah masuk" else "belum pernah masuk")
+            }
+            textSize = 12.5f
             setTextColor(pal.secondary)
-            setPadding(0, dp(2), 0, 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(4), 0, 0)
+            includeFontPadding = false
         })
         row.addView(texts)
+        row.addView(statusChip(account))
         val menuButton = iconButton("⋮", "Menu akun " + account.label) {}
         menuButton.setOnClickListener { anchor -> showAccountMenu(anchor, account) }
         row.addView(menuButton)
-        card.addView(row)
-        return card
+        return row
+    }
+
+    // Chip status akun: hari ini, perlu diperiksa, atau belum dibuka.
+    private fun statusChip(account: Account): View {
+        val pal = palette()
+        val stale = account.lastOpened > 0 &&
+            System.currentTimeMillis() - account.lastOpened > 3L * 86_400_000L
+        val (label, bg, fg) = when {
+            openedToday(account) -> Triple(
+                "Hari ini",
+                if (pal.night) Color.rgb(38, 54, 40) else Color.rgb(226, 238, 226),
+                pal.success
+            )
+            stale -> Triple(
+                "Perlu diperiksa",
+                if (pal.night) Color.rgb(58, 46, 30) else Color.rgb(246, 233, 214),
+                pal.warning
+            )
+            account.lastOpened <= 0L -> Triple(
+                "Belum dibuka", pal.surfaceMuted, pal.secondary
+            )
+            // Dibuka kemarin atau lusa: keadaan biasa, tanpa chip
+            // supaya chip yang tampil selalu berarti sesuatu.
+            else -> return View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 0)
+            }
+        }
+        return pill(label, bg, fg)
+    }
+
+    // Warna avatar pastel lembut, tetap per nama akun supaya tiap
+    // agen mudah dikenali sekilas tanpa warna mencolok.
+    private fun avatarColors(label: String): Pair<Int, Int> {
+        val pal = palette()
+        val lightBg = listOf(
+            Color.rgb(220, 235, 231), Color.rgb(243, 227, 195),
+            Color.rgb(228, 222, 242), Color.rgb(246, 221, 210),
+            Color.rgb(247, 232, 184), Color.rgb(220, 230, 242),
+            Color.rgb(231, 227, 216), Color.rgb(232, 221, 232)
+        )
+        val lightFg = listOf(
+            Color.rgb(47, 93, 85), Color.rgb(122, 85, 24),
+            Color.rgb(85, 71, 122), Color.rgb(138, 75, 45),
+            Color.rgb(119, 96, 15), Color.rgb(54, 90, 125),
+            Color.rgb(92, 85, 70), Color.rgb(107, 70, 104)
+        )
+        val darkBg = listOf(
+            Color.rgb(36, 56, 52), Color.rgb(62, 50, 30),
+            Color.rgb(50, 44, 70), Color.rgb(66, 44, 34),
+            Color.rgb(64, 56, 28), Color.rgb(38, 52, 68),
+            Color.rgb(54, 50, 42), Color.rgb(56, 42, 56)
+        )
+        val darkFg = listOf(
+            Color.rgb(168, 216, 206), Color.rgb(238, 210, 156),
+            Color.rgb(204, 194, 236), Color.rgb(242, 196, 172),
+            Color.rgb(240, 220, 156), Color.rgb(178, 204, 232),
+            Color.rgb(216, 208, 192), Color.rgb(222, 196, 222)
+        )
+        // Warna tetap per nama lewat hash nama yang stabil, supaya
+        // tiap akun mudah dikenali sekilas.
+        val idx = kotlin.math.abs(
+            label.lowercase(Locale.ROOT).hashCode()
+        ) % lightBg.size
+        return if (pal.night) darkBg[idx] to darkFg[idx]
+        else lightBg[idx] to lightFg[idx]
     }
 
     private fun showAccountMenu(anchor: View, account: Account) {
@@ -1271,6 +1932,8 @@ class MainActivity : Activity() {
             menu.add("Buka")
             if (idx > 0) menu.add("Naikkan")
             if (idx in 0 until accounts.size - 1) menu.add("Turunkan")
+            menu.add("Ganti gambar")
+            menu.add("Hapus gambar")
             menu.add("Ganti nama")
             menu.add("Hapus")
             setOnMenuItemClickListener { item ->
@@ -1278,6 +1941,8 @@ class MainActivity : Activity() {
                     "Buka" -> openAccount(account)
                     "Naikkan" -> moveAccount(account, -1)
                     "Turunkan" -> moveAccount(account, +1)
+                    "Ganti gambar" -> askAvatar(account)
+                    "Hapus gambar" -> removeAvatar(account)
                     "Ganti nama" -> askRename(account)
                     "Hapus" -> askDelete(account)
                 }
@@ -1304,8 +1969,8 @@ class MainActivity : Activity() {
             toast("Profil terpisah tidak didukung; akun tidak dibuat.")
             return
         }
-        val input = dialogInput(hintText = "Nama akun, misalnya Agen 1")
-        AlertDialog.Builder(this)
+        val input = dialogInput(hintText = "Nama akun, misalnya Agen Riset")
+        dialogBuilder()
             .setTitle("Tambah akun")
             .setMessage(
                 "Akun agen sekunder saja, ditambahkan satu per satu, bukan " +
@@ -1333,12 +1998,12 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .showStyled()
     }
 
     private fun askRename(account: Account) {
         val input = dialogInput(initial = account.label)
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Ganti nama akun")
             .setMessage("Mengganti nama tidak menyentuh sesi login akun ini.")
             .setView(input)
@@ -1356,11 +2021,11 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .showStyled()
     }
 
     private fun askDelete(account: Account) {
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Hapus akun \"${account.label}\"?")
             .setMessage(
                 "Profil WebView akun ini beserta cookie, penyimpanan, cache, dan " +
@@ -1369,7 +2034,7 @@ class MainActivity : Activity() {
             )
             .setPositiveButton("Hapus profil") { _, _ -> deleteAccount(account) }
             .setNegativeButton("Batal", null)
-            .show()
+            .showStyled()
     }
 
     private fun deleteAccount(account: Account) {
@@ -1427,6 +2092,7 @@ class MainActivity : Activity() {
 
     private fun finishDeleteAccount(account: Account, verified: Boolean) {
         if (verified) {
+            try { avatarFile(account).delete() } catch (e: Exception) { }
             accounts.removeAll { it.profileUuid == account.profileUuid }
             saveAccounts()
             diag("profil terhapus terverifikasi: " + account.label)
@@ -1456,7 +2122,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------
 
     private fun showAccountBackup() {
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Cadangan daftar akun")
             .setMessage(
                 "Cadangan hanya berisi nama akun, urutannya, dan waktu " +
@@ -1469,7 +2135,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Simpan cadangan") { _, _ -> startExportAccounts() }
             .setNeutralButton("Pulihkan cadangan") { _, _ -> startImportAccounts() }
             .setNegativeButton("Tutup", null)
-            .show()
+            .showStyled()
     }
 
     private fun startExportAccounts() {
@@ -1609,6 +2275,9 @@ class MainActivity : Activity() {
         }
         currentAccount = account
         diag("buka akun: " + account.label)
+        val today = todayKey()
+        if (account.openCountDate != today) { account.openCountDate=today; account.openCountToday=0 }
+        account.openCountToday += 1
         account.lastOpened = System.currentTimeMillis()
         saveAccounts()
 
@@ -1631,6 +2300,10 @@ class MainActivity : Activity() {
             )
         }
         bar.addView(iconButton("←", "Kembali ke daftar akun") { showAccountList() })
+        bar.addView(FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin=dp(2); rightMargin=dp(4) }
+            addView(circularAvatarView(account, 34))
+        })
         bar.addView(TextView(this).apply {
             text = account.label
             textSize = 17f
@@ -1644,7 +2317,7 @@ class MainActivity : Activity() {
         val menuButton = iconButton("⋮", "Menu") {}
         menuButton.setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
-                // Pindah akun langsung (Tahap 6): memeriksa enam akun
+                // Pindah akun langsung (Tahap 6): memeriksa semua akun
                 // tidak perlu kembali ke daftar setiap kali. Berpindah
                 // tetap menghancurkan WebView akun ini dan membuka
                 // profil akun tujuan, sesi tidak dicampur.
@@ -1848,7 +2521,7 @@ class MainActivity : Activity() {
                 ProfileStore.getInstance().getOrCreateProfile(account.profileUuid)
                     .cookieManager.setAcceptThirdPartyCookies(child, true)
                 child.webViewClient = makeWebViewClient(account)
-                val dialog = AlertDialog.Builder(this@MainActivity)
+                val dialog = dialogBuilder()
                     .setView(child)
                     .setNegativeButton("Tutup jendela") { _, _ -> destroyPopup(child) }
                     .create()
@@ -1860,6 +2533,7 @@ class MainActivity : Activity() {
                     }
                 }
                 dialog.setOnDismissListener { destroyPopup(child) }
+                dialog.setOnShowListener { styleDialog(dialog) }
                 dialog.show()
                 // Jendela login dibuat besar supaya formulir kode/login
                 // tidak sempit di dialog bawaan.
@@ -1896,6 +2570,9 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 diag("selesai: " + (url?.let { Uri.parse(it).host } ?: "?"))
+                if (isMuseHost(url?.let { Uri.parse(it).host }) && !account.everEnteredMuse) {
+                    account.everEnteredMuse = true; saveAccounts()
+                }
                 // Simpan cookie sesi ke profil segera, jangan menunggu
                 // aplikasi ditutup.
                 ProfileStore.getInstance().getProfile(account.profileUuid)
@@ -1992,13 +2669,13 @@ class MainActivity : Activity() {
             if (diagEvents.isEmpty()) append("Belum ada peristiwa tercatat. Buka akun dulu.")
             else diagEvents.forEach { append(it).append("\n") }
         }
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Diagnostik")
             .setMessage(text)
             .setPositiveButton("Salin hasil") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("diagnostik", text))
-                toast("Diagnostik tersalin. Tempel ke chat untuk laporan.")
+                toast("Diagnostik tersalin. Tempel ke chat.")
             }
             .setNeutralButton("Hapus") { _, _ ->
                 diagEvents.clear()
@@ -2006,7 +2683,7 @@ class MainActivity : Activity() {
                 toast("Diagnostik dihapus dari HP ini.")
             }
             .setNegativeButton("Tutup", null)
-            .show()
+            .showStyled()
     }
 
     private fun destroyPopup(child: WebView) {
@@ -2077,7 +2754,7 @@ class MainActivity : Activity() {
         } else {
             ""
         }
-        AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Unduh berkas?")
             .setMessage(
                 "\"$fileName\"\n" +
@@ -2088,7 +2765,7 @@ class MainActivity : Activity() {
                 startDownloadSaf(pending)
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .showStyled()
     }
 
     private fun formatBytes(bytes: Long): String = when {
@@ -2238,6 +2915,13 @@ class MainActivity : Activity() {
                 if (uris.isEmpty()) data.data?.let { uris.add(it) }
                 callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
             }
+            REQ_AVATAR_IMAGE -> {
+                val uuid = pendingAvatarAccountUuid; pendingAvatarAccountUuid = null
+                val target = accounts.firstOrNull { it.profileUuid == uuid }
+                val source = data?.data
+                if (resultCode == RESULT_OK && target != null && source != null) saveCustomAvatar(target, source)
+                else if (target != null) toast("Pemilihan gambar dibatalkan.")
+            }
             REQ_EXPORT_ACCOUNTS -> {
                 val target = data?.data
                 if (resultCode == RESULT_OK && target != null) exportAccounts(target)
@@ -2275,40 +2959,46 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun scroll(content: View): ScrollView = ScrollView(this).apply { addView(content) }
+    private fun scroll(content: View): ScrollView = ScrollView(this).apply {
+        isFillViewport = true
+        isVerticalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(content)
+    }
 
     private fun column(padding: Int): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
     }
 
+    // Judul bagian: huruf kapital kecil berjarak, tenang, konsisten.
     private fun sectionTitle(text: String): TextView {
         val pal = palette()
         return TextView(this).apply {
-            this.text = text
-            textSize = 14f
+            this.text = text.uppercase(Locale.ROOT)
+            textSize = 12f
+            letterSpacing = 0.12f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(pal.secondary)
-            setPadding(dp(4), dp(16), 0, dp(8))
+            includeFontPadding = false
+            setPadding(dp(4), dp(18), 0, dp(9))
         }
     }
 
-    // Tombol utama pil monokrom: tinta gelap di tema terang, terang di gelap.
+    // Tombol utama: tinta gelap di tema terang, terang di gelap,
+    // tinggi proporsional, sudut membulat seragam dengan kartu.
     private fun primaryButton(text: String, onClick: () -> Unit): Button {
         val pal = palette()
         return Button(this).apply {
             this.text = text
             isAllCaps = false
-            textSize = 16f
+            textSize = 15.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(pal.onInk)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(16).toFloat()
-                setColor(pal.ink)
-            }
+            background = roundedBg(pal.ink, 16)
             stateListAnimator = null
-            setPadding(dp(20), dp(14), dp(20), dp(14))
+            minHeight = dp(52)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2320,8 +3010,8 @@ class MainActivity : Activity() {
         val pal = palette()
         return TextView(this).apply {
             text = glyph
-            textSize = 22f
-            setTextColor(pal.text)
+            textSize = 20f
+            setTextColor(pal.secondary)
             gravity = Gravity.CENTER
             contentDescription = description
             isClickable = true
@@ -2333,7 +3023,7 @@ class MainActivity : Activity() {
                     setColor(Color.WHITE)
                 }
             )
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(48))
             setOnClickListener { onClick() }
         }
     }
@@ -2358,23 +3048,295 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAbout() {
-        AlertDialog.Builder(this)
-            .setTitle("Tentang")
-            .setMessage(
-                "Muse Agent versi " + appVersion() + ".\n\n" +
-                    "Aplikasi pribadi tidak resmi untuk membuka muse.ai dengan " +
-                    "profil terpisah per akun. Tidak terafiliasi dengan Muse. " +
-                    "Tanpa notifikasi, tanpa kamera/mikrofon, tanpa backup sesi. " +
-                    "Tahap 6: putaran pemeriksaan harian, pindah akun " +
-                    "dari bilah atas, pengingat lembut kunci, dan " +
-                    "ringkasan kelulusan uji. " +
-                    "Muse Switcher jangan dihapus sampai masa " +
-                    "pengamatan Tahap 3 lolos."
-            )
-            .setPositiveButton("Tutup", null)
-            .show()
+    private fun showAbout() = infoPage("Tentang") { c ->
+        val pal = palette()
+        c.addView(appIcon(dp(92)).apply {
+            layoutParams=LinearLayout.LayoutParams(dp(92),dp(92)).apply{gravity=Gravity.CENTER_HORIZONTAL}
+        })
+        c.addView(TextView(this).apply {
+            text="Muse Agent"; textSize=25f; gravity=Gravity.CENTER
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setTextColor(pal.text)
+            setPadding(0,dp(14),0,dp(4)); includeFontPadding=false
+        })
+        c.addView(TextView(this).apply {
+            text="Versi " + appVersion(); textSize=13.5f; gravity=Gravity.CENTER; setTextColor(pal.secondary); includeFontPadding=false
+        })
+        infoHeading(c,"Sederhana, profil terpisah")
+        infoBody(c,"Pengalih akun muse.ai dengan profil WebView terpisah per akun agen sekunder. Izin hanya INTERNET, tanpa pelacak, auto-approve, impor/ekspor cookie, proxy, atau backup sesi.")
+        infoHeading(c,"Tidak resmi")
+        infoBody(c,"Aplikasi pribadi tidak resmi dan tidak terafiliasi dengan Muse atau Meta. Akun utama tetap disarankan memakai aplikasi resmi.")
+        infoHeading(c,"Lisensi")
+        infoBody(c,"Kode sumber berlisensi MIT: boleh dipakai, disalin, diubah, dan dibagikan dengan menyertakan teks lisensi dan keterangan hak cipta, tanpa jaminan.")
+        infoHeading(c,"Kode sumber")
+        infoLink(c,"github.com/dimastchr/muse-agent","https://github.com/dimastchr/muse-agent")
+        c.addView(softButton("Privasi") { showPrivacy() })
+        c.addView(softButton("Bantuan") { showHelp() })
+        c.addView(softButton("Catatan rilis") { showReleaseNotes(false) })
     }
+
+    private fun maybeShowReleaseNotes() {
+        if (releaseNotesChecked) return
+        releaseNotesChecked = true
+        val seen = prefs.getString("last_seen_version", "") ?: ""
+        val current = appVersion()
+        if (seen == current) return
+        val existingUser = accounts.isNotEmpty() || prefs.getLong("observation_start",0L) > 0L
+        if (seen.isEmpty() && !existingUser) {
+            prefs.edit().putString("last_seen_version", current).apply(); return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ showReleaseNotes(true) }, 350L)
+    }
+
+    private fun infoPage(title: String, build: (LinearLayout) -> Unit) {
+        infoPageOpen = true
+        if (currentAccount != null) infoReturnAccount = currentAccount
+        val pal = palette()
+        val layout = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
+        val bar = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(4),0,dp(12),0); setBackgroundColor(pal.card)
+            layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54))
+        }
+        bar.addView(iconButton("←", "Kembali") { onBackPressed() })
+        bar.addView(TextView(this).apply {
+            text=title; textSize=18f; typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            setTextColor(pal.text); layoutParams=LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f)
+        })
+        layout.addView(bar)
+        layout.addView(View(this).apply { setBackgroundColor(pal.border); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(1)) })
+        val content = column(padding=20).apply { setPadding(dp(20),dp(18),dp(20),dp(32)) }
+        build(content)
+        layout.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false; overScrollMode=View.OVER_SCROLL_NEVER
+            layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f); addView(content)
+        })
+        setRoot(layout)
+    }
+
+    private fun infoHeading(parent: LinearLayout, text: String) {
+        val pal=palette(); parent.addView(TextView(this).apply {
+            this.text=text; textSize=17f; typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            setTextColor(pal.text); setPadding(0,dp(18),0,dp(7)); includeFontPadding=false
+        })
+    }
+    private fun infoBody(parent: LinearLayout, text: String) {
+        val pal=palette(); parent.addView(TextView(this).apply {
+            this.text=text; textSize=14.5f; setTextColor(pal.secondary); setLineSpacing(0f,1.35f); includeFontPadding=false
+        })
+    }
+    private fun infoLink(parent: LinearLayout, text: String, url: String) {
+        val pal=palette(); parent.addView(TextView(this).apply {
+            this.text=text; textSize=14.5f; setTextColor(pal.text)
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            setPadding(0,dp(8),0,dp(8)); isClickable=true; isFocusable=true; foreground=ripple()
+            setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch(e:Exception){ toast("Browser tidak tersedia.") } }
+        })
+    }
+
+    private fun showPrivacy() = infoPage("Privasi") { c ->
+        infoBody(c, "Muse Agent dirancang sederhana dan lokal.")
+        infoHeading(c,"Tidak mengumpulkan data")
+        infoBody(c,"Aplikasi ini tidak memakai analitik atau pelacak, tidak membaca isi chat, dan tidak menyimpan kata sandi atau kode login. Izin Android hanya INTERNET.")
+        infoHeading(c,"Sesi tetap di HP")
+        infoBody(c,"Setiap akun memakai profil WebView terpisah. Cookie dan sesi login hanya hidup di profil akun itu di HP ini, tidak diekspor, tidak dicadangkan, dan tidak dikirim ke pengembang.")
+        infoHeading(c,"Data lokal")
+        infoBody(c,"Yang disimpan lokal hanya nama akun, urutan, waktu dan jumlah dibuka, status pengamatan, diagnostik host/kode error, pilihan tampilan, dan avatar. Avatar galeri diperkecil dan disimpan di penyimpanan internal; tidak diunggah dan tidak ikut cadangan daftar akun.")
+        infoHeading(c,"Tautan luar")
+        infoBody(c,"Hanya muse.ai dan keluarga domain autentikasi Meta yang dimuat di dalam profil. Tautan luar sungguhan dibuka di browser sistem.")
+    }
+
+    private fun showHelp() = infoPage("Bantuan") { c ->
+        infoHeading(c,"Bagaimana menambah akun?")
+        infoBody(c,"Ketuk Tambah akun, beri nama agen sekunder, lalu buka kartunya dan login sendiri di muse.ai. Tambahkan satu per satu. Akun utama tetap di aplikasi resmi.")
+        infoHeading(c,"Kenapa login memakai kode?")
+        infoBody(c,"Login mengikuti halaman resmi muse.ai. Aplikasi tidak membaca atau menyimpan kode dan kata sandi. Login Google tidak diakali; bila ditolak WebView, gunakan cara login resmi yang tersedia.")
+        infoHeading(c,"Bagaimana mengganti gambar agen?")
+        infoBody(c,"Buka menu titik tiga pada baris akun lalu Ganti gambar: ada 12 pilihan bawaan generik dan galeri HP. Hapus gambar mengembalikan inisial pastel. Gambar hanya tersimpan lokal dan tidak mengubah foto profil akun Muse.")
+        infoHeading(c,"Apa arti status akun?")
+        infoBody(c,"Status bersifat lokal dan jujur: sudah atau belum dibuka hari ini, terakhir dibuka, berapa kali dibuka hari ini, perlu diperiksa bila lebih dari 3 hari, dan pernah masuk muse.ai. Aplikasi tidak menampilkan persen token dan tidak menyuntikkan skrip untuk membaca akun.")
+        infoHeading(c,"Bagaimana mengatur urutan?")
+        infoBody(c,"Menu titik tiga atau tekan lama baris akun, lalu Naikkan atau Turunkan.")
+        infoHeading(c,"Apa yang terjadi bila profil dihapus?")
+        infoBody(c,"Cookie, penyimpanan, cache, avatar lokal, dan sesi akun itu dihapus terverifikasi. Akun lain tidak disentuh. Menambah lagi nama yang sama akan meminta login dari awal.")
+        infoHeading(c,"Cadangan daftar akun berisi apa?")
+        infoBody(c,"Hanya nama, urutan, dan waktu terakhir dibuka. Tanpa sesi, cookie, kata sandi, kode, atau avatar.")
+    }
+
+    // Pop up catatan rilis profesional (Tahap 9): kartu membulat di
+    // tengah dengan logo maskot, judul dan chip versi, daftar yang
+    // baru berpenanda centang, bagian tetap sama ringkas dalam bidang
+    // lembut, dan tombol utama proporsional. Menggantikan halaman
+    // penuh teks polos dengan balok tombol besar. Mode gelap mengikuti
+    // pilihan tema lewat palet yang sama.
+    private fun showReleaseNotes(fromUpdate: Boolean) {
+        val pal = palette()
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg(pal.card, 28, pal.border)
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+        }
+
+        // Kepala: tile maskot + judul/versi + chip versi.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tile = FrameLayout(this).apply {
+            background = roundedBg(
+                if (pal.night) Color.rgb(52, 46, 40) else Color.rgb(255, 244, 239), 18
+            )
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        tile.addView(appIcon(dp(48)).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48)).apply {
+                gravity = Gravity.CENTER
+            }
+        })
+        header.addView(tile)
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        titles.addView(TextView(this).apply {
+            text = "Yang baru"; textSize = 21f; includeFontPadding = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.text)
+        })
+        titles.addView(TextView(this).apply {
+            text = "Catatan rilis Muse Agent"; textSize = 13f
+            includeFontPadding = false; setTextColor(pal.secondary)
+            setPadding(0, dp(3), 0, 0)
+        })
+        header.addView(titles)
+        header.addView(pill(
+            "v" + appVersion(),
+            if (pal.night) Color.rgb(52, 52, 50) else Color.rgb(238, 238, 233),
+            pal.secondary
+        ))
+        card.addView(header)
+
+        card.addView(View(this).apply {
+            setBackgroundColor(pal.border)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply { topMargin = dp(16); bottomMargin = dp(4) }
+        })
+
+        // Isi yang bisa digulir, tinggi dibatasi supaya pop up tetap
+        // kartu di tengah, bukan halaman penuh.
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(sectionTitle("Yang baru"))
+        listOf(
+            "Pop up aplikasi didesain ulang: kartu membulat rapi, tombol proporsional, senada tema terang/gelap pilihanmu.",
+            "Avatar per agen: 12 pilihan bawaan generik yang digambar lokal, gambar galeri lokal, dan hapus gambar kembali ke inisial pastel.",
+            "Dashboard profesional dengan status lokal tiap agen dan kartu ringkasan hari ini.",
+            "Avatar tetap bisa diganti dari pilihan bawaan atau galeri, dan dihapus kembali ke inisial."
+        ).forEach { item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(5), 0, dp(5))
+            }
+            row.addView(TextView(this).apply {
+                text = "✓"; textSize = 12f; gravity = Gravity.CENTER
+                includeFontPadding = false
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(pal.success)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(
+                        if (pal.night) Color.rgb(38, 52, 38)
+                        else Color.rgb(226, 240, 226)
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                    topMargin = dp(1)
+                }
+            })
+            row.addView(TextView(this).apply {
+                text = item; textSize = 14.5f; setTextColor(pal.text)
+                setLineSpacing(0f, 1.32f); includeFontPadding = false
+                setPadding(dp(11), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            })
+            body.addView(row)
+        }
+
+        body.addView(sectionTitle("Tetap sama"))
+        val same = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg(pal.surfaceMuted, 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        same.addView(TextView(this).apply {
+            text = "Izin hanya INTERNET, profil terpisah per akun, tanpa " +
+                "auto-approve, impor/ekspor cookie, proxy, backup sesi, " +
+                "broadcast, polling, skrip suntikan, atau pemalsuan " +
+                "user-agent. Sesi akun tetap ada sesudah update."
+            textSize = 13.5f; setTextColor(pal.secondary)
+            setLineSpacing(0f, 1.35f); includeFontPadding = false
+        })
+        body.addView(same)
+
+        val maxBodyHeight = (resources.displayMetrics.heightPixels * 0.52f).toInt()
+        card.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            addView(body)
+            post {
+                if (height > maxBodyHeight) {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, maxBodyHeight
+                    )
+                }
+            }
+        })
+
+        // Tombol utama proporsional, bukan balok besar.
+        card.addView(Button(this).apply {
+            text = if (fromUpdate) "Mengerti" else "Tutup"
+            isAllCaps = false; textSize = 15f; stateListAnimator = null
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.onInk); background = roundedBg(pal.ink, 16)
+            minHeight = dp(50); setPadding(dp(20), dp(12), dp(20), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(16) }
+            setOnClickListener { dialog.dismiss() }
+        })
+
+        dialog.setContentView(card)
+        dialog.setCanceledOnTouchOutside(true)
+        if (fromUpdate) {
+            dialog.setOnDismissListener {
+                prefs.edit().putString("last_seen_version", appVersion()).apply()
+            }
+        }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.45f)
+            val width = minOf(
+                dp(440),
+                (resources.displayMetrics.widthPixels * 0.92f).toInt()
+            )
+            setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
+        }
+    }
+
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
