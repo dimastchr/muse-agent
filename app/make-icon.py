@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Buat ikon Muse Agent dari logo maskot krem pilihan pengguna.
+"""Buat ikon Muse Agent dari logo maskot biru 3D pilihan pengguna.
 
 Sumber: berkas logo sumber yang ditunjuk LOGO_SRC
-(maskot krem pucat 3D besar memenuhi ikon, wajah putih krem, pipi
-pink, gelembung chat krem di pojok kanan atas, latar putih krem).
+(maskot biru 3D, wajah krem, pipi pink, latar biru sangat muda).
 
 Latar putih krem dibersihkan menjadi transparan dengan flood-fill
 dari tepi gambar. Maskot dan gelembung chat adalah dua komponen
@@ -31,7 +30,7 @@ from scipy import ndimage
 
 SRC = os.environ.get("LOGO_SRC", "logo-source.webp")
 APP = os.path.dirname(os.path.abspath(__file__))
-BG = (255, 244, 239)  # putih krem, sama dengan ic_launcher_background.xml
+BG = (234, 243, 255)  # biru sangat muda, sama dengan ic_launcher_background.xml
 
 im = Image.open(SRC).convert("RGB")
 arr = np.asarray(im).astype(np.int16)
@@ -54,7 +53,10 @@ background = np.isin(labels, list(edge_labels))
 fg_labels, count = ndimage.label(~background)
 sizes = ndimage.sum(~background, fg_labels, range(1, count + 1))
 order = np.argsort(sizes)[::-1]
-keep = np.isin(fg_labels, [int(order[0] + 1), int(order[1] + 1)])
+keep_labels = [int(order[0] + 1)]
+if len(order) > 1 and sizes[order[1]] > sizes[order[0]] * 0.01:
+    keep_labels.append(int(order[1] + 1))
+keep = np.isin(fg_labels, keep_labels)
 
 alpha = np.where(keep, 255, 0).astype(np.uint8)
 # Kecilkan tepi sedikit untuk membuang halo krem, lalu haluskan.
@@ -66,6 +68,7 @@ icon = Image.fromarray(rgba, "RGBA")
 bbox = icon.getbbox()
 icon = icon.crop(bbox)
 print(f"maskot terpotong: {icon.width}x{icon.height} px dari bbox {bbox}")
+
 
 
 def compose_height(canvas_size: int, height_fraction: float,
