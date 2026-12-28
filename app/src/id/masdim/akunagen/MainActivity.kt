@@ -79,18 +79,14 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Muse Agent v0.14.0 — dashboard minimalis: grup Keamanan,
- * Pengamatan & uji, dan Aplikasi & data tersembunyi di halaman
- * Pengaturan tersendiri dari satu baris ringkas Pengaturan;
- * perbaikan unggah gambar galeri, pilihan gambar bawaan 3D
- * bernama lucu dengan pemilih simetris, status lokal tiap agen,
- * halaman Tentang/Privasi/Bantuan/Catatan rilis, mode
- * Terang/Gelap/Ikuti sistem, dan pop up profesional.
- *
- * Versi repo publik: avatar bawaan generik — enam gambar 3D
- * bernama lucu dibundel sebagai aset, enam pilihan generik lain
- * digambar lokal; tanpa avatar pribadi siapa pun dan tanpa
- * pencocokan otomatis berdasarkan nama akun.
+ * Muse Agent — Tahap 11: perbaikan unggah gambar galeri untuk
+ * avatar per agen (pemilih foto sistem, target akun persisten,
+ * berkas dibaca sekali); di atas Tahap 10 (pilihan gambar 3D
+ * bernama lucu, pemilih simetris) dan Tahap 9: pop up profesional dan avatar asli per
+ * Muse (Aqua, Boo, Astro, Foxi, Pooh dari berkas avatar mereka,
+ * Arvi karakter senada peran Experimental); di atas Tahap 8
+ * (pemakaian harian enam akun, pengingat lembut kunci aplikasi,
+ * dan ringkasan kelulusan uji).
  *
  * Aplikasi pribadi tidak resmi. Hanya membuka muse.ai dalam profil
  * WebView terpisah per akun (API multi-profil AndroidX WebKit).
@@ -159,7 +155,7 @@ class MainActivity : Activity() {
     private var pendingAvatarAccountUuid: String? = null
     private var infoPageOpen = false
     private var infoReturnAccount: Account? = null
-    // Grup pengaturan tidak lagi terbuka di dashboard;
+    // Tahap 12: grup pengaturan tidak lagi terbuka di dashboard;
     // semuanya hidup di halaman Pengaturan tersendiri.
     private var settingsOpen = false
     private var infoReturnToSettings = false
@@ -173,7 +169,7 @@ class MainActivity : Activity() {
         while (diagEvents.size > 30) diagEvents.removeFirst()
         // Tahap 5: diagnostik disimpan lokal di HP (tetap hanya host
         // dan kode error) supaya tidak hilang bila aplikasi ditutup
-        // sebelum pengguna sempat menyalinnya. Tidak dikirim ke mana
+        // sebelum Mas Dim sempat menyalinnya. Tidak dikirim ke mana
         // pun; bisa dihapus dari dialog Diagnostik.
         try {
             prefs.edit()
@@ -212,7 +208,7 @@ class MainActivity : Activity() {
         // dan Google menolak WebView, itu batas yang diterima rencana.
         //
         // Perbaikan 27 Des 2026 (gejala: sesudah kode login dikonfirmasi,
-        // pengguna dialihkan ke luar aplikasi): daftar host persis
+        // Mas Dim dialihkan ke luar aplikasi): daftar host persis
         // sebelumnya tidak memuat subdomain autentikasi Meta yang
         // bervariasi (auth./accounts./www. dan sejenisnya), sehingga
         // pengalihan sesudah kode dilempar aplikasi sendiri ke
@@ -241,7 +237,7 @@ class MainActivity : Activity() {
 
     // Palet redup profesional: abu-abu muda hangat, kartu hampir putih,
     // teks hitam lembut, aksen seperlunya. Warna terang menyilaukan
-    // mata pengguna, jadi tidak ada warna mencolok; warna hanya muncul
+    // mata Mas Dim, jadi tidak ada warna mencolok; warna hanya muncul
     // sebagai pastel lembut pada avatar akun dan chip status.
     // Mode gelap mengikuti sistem.
     private data class Palette(
@@ -266,7 +262,7 @@ class MainActivity : Activity() {
         return AlertDialog.Builder(ContextThemeWrapper(this, theme))
     }
 
-    // Pop up profesional: semua dialog aplikasi memakai
+    // Pop up profesional (Tahap 9): semua dialog aplikasi memakai
     // kartu membulat senada tema abu-abu muda redup / gelap pilihan,
     // lebar proporsional, judul dan isi mengikuti palet, tombol utama
     // terisi tinta dan tombol pendamping lembut. Bukan lagi dialog
@@ -643,7 +639,7 @@ class MainActivity : Activity() {
             layout.addView(Spacer(dp(16)))
             layout.addView(infoCard(
                 "Belum ada akun. Tambahkan akun agen sekunder satu per satu " +
-                    "(misalnya Agen Riset, Agen Sekolah), BUKAN akun utama. " +
+                    "(Boo, Pooh, Astro, Foxi, Aqua), BUKAN akun utama Nobita. " +
                     "Akun utama tetap di aplikasi resmi."
             ))
             layout.addView(primaryButton("+  Tambah akun") { askAddAccount() })
@@ -661,7 +657,7 @@ class MainActivity : Activity() {
             layout.addView(softButton("+  Tambah akun") { askAddAccount() })
         }
 
-        // Dashboard berhenti di sini. Keamanan,
+        // Tahap 12: dashboard berhenti di sini. Keamanan,
         // Pengamatan & uji, dan Aplikasi & data (termasuk hasil uji
         // dan diagnostik) tersembunyi di halaman Pengaturan.
         layout.addView(settingsButton())
@@ -674,7 +670,7 @@ class MainActivity : Activity() {
     private fun settingsButton(): View =
         softButton("⚙  Pengaturan") { showSettings() }
 
-    // Halaman Pengaturan tersendiri: isi dan urutan grup
+    // Halaman Pengaturan tersendiri (Tahap 12): isi dan urutan grup
     // sama persis seperti dulu di dashboard, tidak ada fungsi yang
     // hilang. Kunci aplikasi tetap paling atas di grup Keamanan,
     // dan penanda Kunci menyala/mati tetap di kepala dashboard.
@@ -804,7 +800,7 @@ class MainActivity : Activity() {
     }
 
     // Kartu ringkasan hari ini: satu-satunya bidang gelap di dashboard,
-    // jadi mata langsung tahu keadaan akun. Indikator segmen per
+    // jadi mata langsung tahu keadaan enam akun. Indikator segmen per
     // akun dan satu tombol tindakan berikutnya di dalamnya. Murni
     // penanda lokal; aplikasi tidak membuka akun sendiri.
     private fun summaryCard(): View {
@@ -948,7 +944,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     // Pengaturan terkelompok menurut maksudnya, bukan satu daftar
     // panjang: keamanan, pengamatan dan uji, aplikasi dan data.
-    // Grup ini hanya tampil di halaman Pengaturan,
+    // Sejak Tahap 12 grup ini hanya tampil di halaman Pengaturan,
     // tidak lagi terbuka di dashboard.
     private fun addSettingsGroups(layout: LinearLayout) {
         val pal = palette()
@@ -1232,7 +1228,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         }
     }
 
-    // Catatan pengamatan harian: pengguna menandai hari ia
+    // Catatan pengamatan harian (Tahap 5): Mas Dim menandai hari ia
     // sudah memeriksa akun-akunnya selama masa pengamatan Tahap 3.
     // Murni catatan lokal tanggal; aplikasi tidak menghubungi
     // muse.ai, tidak membuka akun, dan tidak polling.
@@ -1245,7 +1241,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     // Penanda dibuka hari ini (Tahap 6), dari waktu terakhir dibuka
     // lokal saja. Bukan status dari server dan bukan bukti isi akun
-    // sudah diperiksa; itu tetap penilaian pengguna sendiri.
+    // sudah diperiksa; itu tetap penilaian Mas Dim sendiri.
     private fun openedToday(account: Account): Boolean {
         if (account.lastOpened <= 0L) return false
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -1254,7 +1250,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     // Kartu pengingat lembut kunci aplikasi. "Nanti saja" menunda
     // pengingat 3 hari; kunci tidak pernah dinyalakan tanpa ketukan
-    // pengguna sendiri.
+    // Mas Dim sendiri.
     private fun lockReminderCard(): View {
         val pal = palette()
         val card = cardLayout()
@@ -1269,7 +1265,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             setTextColor(pal.text)
         })
         texts.addView(TextView(this).apply {
-            text = "Sesi agen ada di aplikasi ini. Menyalakan kunci " +
+            text = "Enam sesi agen ada di aplikasi ini. Menyalakan kunci " +
                 "melindunginya dengan PIN/pola/biometrik layar kunci HP " +
                 "bila HP berpindah tangan. Tidak wajib sekarang."
             textSize = 13f
@@ -1322,7 +1318,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
 
     // Konfirmasi menandai catatan pengamatan hari ini, dipakai tombol
     // putaran harian dan baris Catatan pengamatan. Menandai tetap
-    // keputusan pengguna sesudah memeriksa, bukan otomatis karena
+    // keputusan Mas Dim sesudah memeriksa, bukan otomatis karena
     // akun pernah dibuka.
     private fun confirmMarkObservation() {
         val started = prefs.getLong("observation_start", 0L) > 0L
@@ -1395,7 +1391,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
     // Ringkasan kelulusan uji (Tahap 6) untuk akhir masa pengamatan
     // Tahap 3. Butir yang bisa dibuktikan lokal dihitung aplikasi;
     // butir uji manual (isolasi, hapus profil, unggah, unduh, kartu
-    // izin) ditandai sendiri oleh pengguna sesudah benar-benar
+    // izin) ditandai sendiri oleh Mas Dim sesudah benar-benar
     // mencobanya, disimpan lokal sebagai pengakuan uji, bukan
     // dianggap lolos oleh aplikasi. Kesimpulan tidak pernah
     // menyatakan lolos sebelum masa ±7 hari dan butir manual penuh.
@@ -1475,7 +1471,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
                     "Kesimpulan: seluruh butir kelulusan terpenuhi. " +
                         "Muse Agent layak jadi jalan utama akun agen " +
                         "sekunder; Muse Switcher boleh dihapus bila " +
-                        "pengguna memutuskan. Akun utama tetap " +
+                        "Mas Dim memutuskan. Akun utama Nobita tetap " +
                         "di aplikasi resmi, dan kriteria berhenti " +
                         "tetap berlaku selamanya."
                 )
@@ -1494,7 +1490,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             .setPositiveButton("Salin ringkasan") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("kelulusan", text))
-                toast("Ringkasan kelulusan tersalin. Tempel ke chat.")
+                toast("Ringkasan kelulusan tersalin. Tempel ke chat Nobita.")
             }
             .setNeutralButton("Tandai uji manual") { _, _ -> askManualChecks() }
             .setNegativeButton("Tutup", null)
@@ -1526,8 +1522,8 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             .showStyled()
     }
 
-    // Panel periksa kesiapan: ringkasan keadaan lokal untuk
-    // masa pengamatan dan laporan. Tanpa nama akun, tanpa
+    // Panel periksa kesiapan (Tahap 5): ringkasan keadaan lokal untuk
+    // masa pengamatan dan laporan ke Nobita. Tanpa nama akun, tanpa
     // host, tanpa isi chat; hanya hitungan dan status perangkat.
     private fun showReadiness() {
         val neverCount = accounts.count { it.lastOpened <= 0L }
@@ -1590,7 +1586,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             .setPositiveButton("Salin ringkasan") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("kesiapan", text))
-                toast("Ringkasan kesiapan tersalin. Tempel ke chat.")
+                toast("Ringkasan kesiapan tersalin. Tempel ke chat Nobita.")
             }
             .setNegativeButton("Tutup", null)
             .showStyled()
@@ -1638,8 +1634,8 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
     private fun footerNote(): TextView {
         val pal = palette()
         return TextView(this).apply {
-            text = "Muse Agent v" + appVersion() +
-                "  •  Aplikasi pribadi tidak resmi.\nTidak terafiliasi dengan Muse."
+            text = "Muse Agent Versi " + appVersion() +
+                "\nAplikasi pribadi dikembangkan oleh Dimas Yuli Rakasiwi, S.Pd"
             textSize = 11.5f
             setTextColor(pal.secondary)
             gravity = Gravity.CENTER
@@ -1720,23 +1716,22 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         layoutParams = LinearLayout.LayoutParams(size, size)
     }
 
-    // Avatar per agen: gambar bawaan digambar lokal oleh
+    // Avatar per agen (Tahap 8): gambar bawaan digambar lokal oleh
     // aplikasi atau gambar galeri yang diperkecil dan disimpan hanya
     // di penyimpanan internal. Tidak diunggah, tidak ikut cadangan
     // daftar akun, dan tidak mengubah foto profil akun Muse.
     private data class DefaultAvatar(val key: String, val name: String, val bg: Int, val body: Int, val accent: Int, val kind: String)
     private val defaultAvatars = listOf(
-        // Enam pertama pilihan generik yang digambar lokal oleh
-        // aplikasi; enam berikutnya gambar 3D bernama lucu yang
-        // dibundel sebagai aset avatar_<kunci>.png. Repo publik
-        // tidak membundel avatar pribadi siapa pun; pengguna
-        // memilih sendiri per akun atau dari galeri.
-        DefaultAvatar("drop", "Tetes air", Color.rgb(214,242,246), Color.rgb(64,178,199), Color.rgb(24,105,128), "drop"),
-        DefaultAvatar("book", "Buku", Color.rgb(237,228,246), Color.rgb(124,82,155), Color.rgb(78,48,105), "book"),
-        DefaultAvatar("star", "Bintang", Color.rgb(228,234,242), Color.rgb(245,145,55), Color.rgb(70,92,120), "star"),
-        DefaultAvatar("fox", "Rubah", Color.rgb(250,231,218), Color.rgb(232,124,58), Color.rgb(150,72,32), "fox"),
-        DefaultAvatar("bear", "Beruang", Color.rgb(252,240,205), Color.rgb(242,183,64), Color.rgb(196,48,42), "bear"),
-        DefaultAvatar("compass", "Kompas", Color.rgb(224,234,243), Color.rgb(96,128,158), Color.rgb(28,140,140), "compass"),
+        // Enam pertama adalah avatar Muse mereka sendiri (berkas
+        // avatar_aqua/boo/astro/foxi/pooh dari avatar Muse masing-
+        // masing; Arvi belum punya berkas avatar, dibuatkan karakter
+        // burung hantu penjelajah berkompas senada peran Experimental).
+        DefaultAvatar("aqua", "Aqua", Color.rgb(214,242,246), Color.rgb(64,178,199), Color.rgb(24,105,128), "drop"),
+        DefaultAvatar("boo", "Boo", Color.rgb(237,228,246), Color.rgb(124,82,155), Color.rgb(78,48,105), "book"),
+        DefaultAvatar("astro", "Astro", Color.rgb(228,234,242), Color.rgb(245,145,55), Color.rgb(70,92,120), "star"),
+        DefaultAvatar("foxi", "Foxi", Color.rgb(250,231,218), Color.rgb(232,124,58), Color.rgb(150,72,32), "fox"),
+        DefaultAvatar("pooh", "Pooh", Color.rgb(252,240,205), Color.rgb(242,183,64), Color.rgb(196,48,42), "bear"),
+        DefaultAvatar("arvi", "Arvi", Color.rgb(224,234,243), Color.rgb(96,128,158), Color.rgb(28,140,140), "compass"),
         DefaultAvatar("mascot", "Mochi", Color.rgb(255,244,239), Color.rgb(216,190,160), Color.rgb(122,92,64), "mascot"),
         DefaultAvatar("chat", "Boba", Color.rgb(226,238,226), Color.rgb(116,171,122), Color.rgb(64,112,70), "chat"),
         DefaultAvatar("moon", "Bobo", Color.rgb(232,228,244), Color.rgb(150,140,196), Color.rgb(90,80,138), "moon"),
@@ -1745,10 +1740,18 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         DefaultAvatar("owl", "Kicau", Color.rgb(238,230,218), Color.rgb(168,140,104), Color.rgb(102,80,54), "owl")
     )
 
-    // Bitmap avatar bawaan: enam pilihan bernama lucu (Mochi,
-    // Boba, Bobo, Pucuk, Wus, Kicau) memakai gambar 3D yang
-    // dibundel sebagai drawable avatar_<kunci>; enam pilihan
-    // generik lain digambar lokal. Bila
+    // Otomatis sesuai nama akun: kata pertama nama dicocokkan, jadi
+    // "Boo", "boo", dan "Boo (School)" sama-sama memakai avatar Boo.
+    private fun defaultAvatarForLabel(label: String): DefaultAvatar? {
+        val firstWord = label.trim().lowercase(Locale.ROOT)
+            .split(Regex("[^a-z0-9]+")).firstOrNull { it.isNotEmpty() }
+        return defaultAvatars.firstOrNull { it.key == firstWord }
+    }
+
+    // Bitmap avatar bawaan (Tahap 10): kedua belas pilihan memakai
+    // gambar 3D yang dibundel sebagai drawable avatar_<kunci> —
+    // enam avatar Muse asli dan enam gambar 3D hasil generate
+    // bernama lucu (Mochi, Boba, Bobo, Pucuk, Wus, Kicau). Bila
     // drawable tidak ditemukan, kembali ke gambar lokal supaya
     // tidak pernah kosong.
     private fun defaultAvatarBitmap(a: DefaultAvatar, size: Int): Bitmap {
@@ -1765,7 +1768,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
     private fun effectiveAvatar(account: Account): String? = when {
         account.avatar == "none" -> null
         !account.avatar.isNullOrBlank() -> account.avatar
-        else -> null
+        else -> defaultAvatarForLabel(account.label)?.let { "default:${it.key}" }
     }
 
     private fun avatarFile(account: Account): File =
@@ -1845,10 +1848,10 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val pal = palette()
         val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
         content.addView(TextView(this).apply {
-            text="Dua belas pilihan bawaan generik, enam di antaranya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Pilih gambar lain atau ambil dari galeri bila mau; gambar hanya tersimpan lokal di HP ini, tidak diunggah dan tidak ikut cadangan daftar akun."
+            text="Enam gambar pertama adalah avatar Muse Aqua, Boo, Astro, Foxi, Pooh, dan Arvi, otomatis terpasang sesuai nama akun. Enam lainnya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Pilih gambar lain atau ambil dari galeri bila mau; gambar hanya tersimpan lokal di HP ini, tidak diunggah dan tidak ikut cadangan daftar akun."
             textSize=13f; setTextColor(pal.secondary); setLineSpacing(0f,1.25f); setPadding(0,0,0,dp(12))
         })
-        // Grid simetris: empat kolom berbobot sama dan
+        // Grid simetris (Tahap 10): empat kolom berbobot sama dan
         // memenuhi lebar kartu, jadi jarak antar pilihan rata kiri
         // kanan tanpa ruang kosong timpang di kanan.
         val grid = GridLayout(this).apply {
@@ -2161,10 +2164,19 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             Color.rgb(240, 220, 156), Color.rgb(178, 204, 232),
             Color.rgb(216, 208, 192), Color.rgb(222, 196, 222)
         )
-        // Warna inisial memakai hash nama yang stabil.
-        val idx = kotlin.math.abs(
-            label.lowercase(Locale.ROOT).hashCode()
-        ) % lightBg.size
+        // Enam agen Mas Dim mendapat warna tetap yang berbeda;
+        // nama lain memakai hash nama yang stabil.
+        val idx = when (label.lowercase(Locale.ROOT)) {
+            "aqua" -> 0
+            "boo" -> 1
+            "astro" -> 2
+            "foxi" -> 3
+            "pooh" -> 4
+            "arvi" -> 5
+            else -> kotlin.math.abs(
+                label.lowercase(Locale.ROOT).hashCode()
+            ) % lightBg.size
+        }
         return if (pal.night) darkBg[idx] to darkFg[idx]
         else lightBg[idx] to lightFg[idx]
     }
@@ -2212,12 +2224,12 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             toast("Profil terpisah tidak didukung; akun tidak dibuat.")
             return
         }
-        val input = dialogInput(hintText = "Nama akun, misalnya Agen Riset")
+        val input = dialogInput(hintText = "Nama akun, misalnya Boo")
         dialogBuilder()
             .setTitle("Tambah akun")
             .setMessage(
                 "Akun agen sekunder saja, ditambahkan satu per satu, bukan " +
-                    "akun utama. Tiap akun mendapat profil terpisah dan " +
+                    "akun utama Nobita. Tiap akun mendapat profil terpisah dan " +
                     "login sendiri di halaman muse.ai; aplikasi ini tidak " +
                     "membaca atau menyimpan kata sandi dan kode login."
             )
@@ -2562,7 +2574,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val menuButton = iconButton("⋮", "Menu") {}
         menuButton.setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
-                // Pindah akun langsung: memeriksa akun
+                // Pindah akun langsung (Tahap 6): memeriksa enam akun
                 // tidak perlu kembali ke daftar setiap kali. Berpindah
                 // tetap menghancurkan WebView akun ini dan membuka
                 // profil akun tujuan, sesi tidak dicampur.
@@ -2686,7 +2698,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
                     // acceptTypes halaman bisa berisi ekstensi (".pdf")
                     // yang bukan MIME dan membuat pemilih berkas kosong.
                     // Hanya tipe MIME sungguhan yang diteruskan; sisanya
-                    // jatuh ke semua berkas, pilihan tetap di tangan pengguna.
+                    // jatuh ke semua berkas, pilihan tetap di tangan Mas Dim.
                     val types = params.acceptTypes
                         ?.map { it.trim().lowercase(Locale.ROOT) }
                         ?.filter { it.contains("/") && !it.startsWith(".") }
@@ -2866,7 +2878,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         }
         // Skema intent:// (tautan aplikasi) TIDAK diteruskan ke aplikasi
         // lain: sesudah login, tautan semacam itu dapat membuka aplikasi
-        // resmi dan mengeluarkan pengguna dari profil akun ini. Bila
+        // resmi dan mengeluarkan Mas Dim dari profil akun ini. Bila
         // intent membawa alamat cadangan https ke domain yang diizinkan,
         // alamat itu dimuat tetap di dalam profil; selain itu diblokir.
         if (scheme == "intent") {
@@ -2920,7 +2932,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             .setPositiveButton("Salin hasil") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("diagnostik", text))
-                toast("Diagnostik tersalin. Tempel ke chat.")
+                toast("Diagnostik tersalin. Tempel ke chat Nobita.")
             }
             .setNeutralButton("Hapus") { _, _ ->
                 diagEvents.clear()
@@ -2987,7 +2999,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         val fileName = sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimeType))
         val pending = PendingDownload(url, userAgent, mimeType, fileName, account.profileUuid)
         // Rencana v2 Bagian 2.5: nama dan tipe berkas ditampilkan
-        // sebelum disimpan, pengguna yang memilih lokasi akhirnya.
+        // sebelum disimpan, Mas Dim yang memilih lokasi akhirnya.
         val sizeText = if (contentLength > 0) {
             formatBytes(contentLength)
         } else {
@@ -3411,7 +3423,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         infoHeading(c,"Kenapa login memakai kode?")
         infoBody(c,"Login mengikuti halaman resmi muse.ai. Aplikasi tidak membaca atau menyimpan kode dan kata sandi. Login Google tidak diakali; bila ditolak WebView, gunakan cara login resmi yang tersedia.")
         infoHeading(c,"Bagaimana mengganti gambar agen?")
-        infoBody(c,"Ada 12 pilihan bawaan generik, enam di antaranya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Untuk mengganti, buka menu titik tiga pada baris akun lalu Ganti gambar: ada pilihan bawaan dan galeri HP. Hapus gambar mengembalikan inisial pastel. Gambar hanya tersimpan lokal dan tidak mengubah foto profil akun Muse.")
+        infoBody(c,"Avatar Aqua, Boo, Astro, Foxi, Pooh, dan Arvi otomatis sesuai gambar avatar Muse masing-masing. Pilihan bawaan lainnya gambar 3D bernama lucu: Mochi, Boba, Bobo, Pucuk, Wus, dan Kicau. Untuk mengganti, buka menu titik tiga pada baris akun lalu Ganti gambar: ada pilihan bawaan dan galeri HP. Hapus gambar mengembalikan inisial pastel.")
         infoHeading(c,"Apa arti status akun?")
         infoBody(c,"Status bersifat lokal dan jujur: sudah atau belum dibuka hari ini, terakhir dibuka, berapa kali dibuka hari ini, perlu diperiksa bila lebih dari 3 hari, dan pernah masuk muse.ai. Aplikasi tidak menampilkan persen token dan tidak menyuntikkan skrip untuk membaca akun.")
         infoHeading(c,"Bagaimana mengatur urutan?")
@@ -3424,7 +3436,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
         infoBody(c,"Hanya nama, urutan, dan waktu terakhir dibuka. Tanpa sesi, cookie, kata sandi, kode, atau avatar.")
     }
 
-    // Pop up catatan rilis profesional: kartu membulat di
+    // Pop up catatan rilis profesional (Tahap 9): kartu membulat di
     // tengah dengan logo maskot, judul dan chip versi, daftar yang
     // baru berpenanda centang, bagian tetap sama ringkas dalam bidang
     // lembut, dan tombol utama proporsional. Menggantikan halaman
@@ -3540,7 +3552,7 @@ val totalOpensToday = accounts.sumOf { if (openedToday(it)) it.openCountToday.co
             text = "Izin hanya INTERNET, profil terpisah per akun, tanpa " +
                 "auto-approve, impor/ekspor cookie, proxy, backup sesi, " +
                 "broadcast, polling, skrip suntikan, atau pemalsuan " +
-                "user-agent. Sesi akun tetap ada sesudah update."
+                "user-agent. Sesi enam akun tetap ada sesudah update."
             textSize = 13.5f; setTextColor(pal.secondary)
             setLineSpacing(0f, 1.35f); includeFontPadding = false
         })
