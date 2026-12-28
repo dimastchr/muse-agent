@@ -16,6 +16,13 @@ Ketuk kartu lain, akun lain terbuka. Selesai.
 > Tangkapan layar di atas adalah mockup sederhana dari tampilan aslinya,
 > dengan nama akun contoh. Bukan akun sungguhan, bukan isi chat.
 
+## Yang baru di v0.14.1
+
+- **Logo biru 3D baru:** maskot biru lembut dengan wajah krem dan
+  pipi pink, digenerate dari awal supaya warnanya natural.
+- **Tulisan bawah baru:** "Muse Agent Versi 0.14.1" dan
+  "Aplikasi pribadi dikembangkan oleh Dimas Yuli Rakasiwi, S.Pd".
+
 ## Yang baru di v0.14.0
 
 - **Dashboard minimalis:** isinya hanya kepala layar (maskot, judul,
@@ -126,13 +133,15 @@ jalur yang teruji.
 
 ## Rilis
 
+- **v0.14.1** — `muse-agent-v0.14.1.apk`
+  SHA-256: `06c3ac79e0303a9417dda1b15576f37c78c0c2e0f4e4e2cdae209211d7d6ca02`
 - **v0.14.0** — `muse-agent-v0.14.0.apk`
   SHA-256: `d6c603674ae8407acc44583e1b26390be5fe99f09b2a5c2bd0d9978f8762c71e`
 
 Periksa checksum sebelum memasang:
 
 ```bash
-sha256sum muse-agent-v0.14.0.apk
+sha256sum muse-agent-v0.14.1.apk
 ```
 
 ## Bangun sendiri
